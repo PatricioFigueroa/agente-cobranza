@@ -1,0 +1,157 @@
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session, selectinload
+
+from .agent.loop import responder
+from .compliance import SANTIAGO, evaluar_gestion
+from .config import anthropic_api_key
+from .db import get_session
+from .models import Deuda, Deudor, EstadoDeuda, Gestion, Mensaje, ahora_utc
+from .schemas import (
+    ConversacionEntrada,
+    DeudaDetalle,
+    DeudorDetalle,
+    DeudorResumen,
+    GestionDetalle,
+    GestionEntrada,
+    MensajeDetalle,
+    Salud,
+    TurnoDetalle,
+)
+
+
+router = APIRouter()
+Sesion = Annotated[Session, Depends(get_session)]
+GRAVEDAD = {
+    EstadoDeuda.pagada: 0,
+    EstadoDeuda.al_dia: 1,
+    EstadoDeuda.morosa: 2,
+    EstadoDeuda.en_juicio: 3,
+    EstadoDeuda.concursal: 4,
+}
+
+
+def estado_deudor(deudor: Deudor) -> EstadoDeuda:
+    return max((deuda.estado for deuda in deudor.deudas), key=GRAVEDAD.__getitem__, default=EstadoDeuda.pagada)
+
+
+def dias_mora(deuda: Deuda, hoy: date) -> int:
+    if deuda.estado == EstadoDeuda.pagada:
+        return 0
+    return max(0, (hoy - deuda.vencimiento).days)
+
+
+def enmascarar_rut(rut: str) -> str:
+    cuerpo = rut.partition("-")[0].replace(".", "")
+    prefijo = cuerpo[:-3]
+    return f"{prefijo[:-3]}.{prefijo[-3:]}.***-*" if len(prefijo) > 3 else f"{prefijo}.***-*"
+
+
+def resumir(deudor: Deudor, hoy: date, estado: EstadoDeuda) -> DeudorResumen:
+    return DeudorResumen(
+        id=deudor.id,
+        nombre=deudor.nombre,
+        rut=enmascarar_rut(deudor.rut),
+        saldo_total=sum(deuda.saldo for deuda in deudor.deudas),
+        dias_mora_max=max((dias_mora(deuda, hoy) for deuda in deudor.deudas), default=0),
+        estado=estado,
+    )
+
+
+@router.get("/health")
+def health() -> Salud:
+    return Salud(ok=True, llm="claude" if anthropic_api_key() else "guionado")
+
+
+@router.get("/deudores")
+def listar_deudores(session: Sesion, estado: EstadoDeuda | None = None) -> list[DeudorResumen]:
+    deudores = session.scalars(select(Deudor).options(selectinload(Deudor.deudas)).order_by(Deudor.id))
+    hoy = ahora_utc().astimezone(SANTIAGO).date()
+    resultado = []
+    for deudor in deudores:
+        estado_actual = estado_deudor(deudor)
+        if estado is None or estado == estado_actual:
+            resultado.append(resumir(deudor, hoy, estado_actual))
+    return resultado
+
+
+@router.get("/deudores/{deudor_id}")
+def detalle_deudor(deudor_id: int, session: Sesion) -> DeudorDetalle:
+    deudor = session.get(
+        Deudor, deudor_id,
+        options=[
+            selectinload(Deudor.deudas).selectinload(Deuda.promesas),
+            selectinload(Deudor.deudas).selectinload(Deuda.links),
+            selectinload(Deudor.gestiones),
+        ],
+    )
+    if deudor is None:
+        raise HTTPException(status_code=404, detail="No se encontró al deudor.")
+
+    hoy = ahora_utc().astimezone(SANTIAGO).date()
+    resumen = resumir(deudor, hoy, estado_deudor(deudor))
+    telefono = deudor.telefono
+    telefono = "*" * (len(telefono) - 4) + telefono[-4:] if len(telefono) > 4 else "*" * len(telefono)
+    return DeudorDetalle(
+        **resumen.model_dump(),
+        telefono=telefono,
+        derivada=deudor.derivada,
+        deudas=[
+            DeudaDetalle(
+                id=deuda.id,
+                acreedor=deuda.acreedor,
+                producto=deuda.producto,
+                monto_original=deuda.monto_original,
+                saldo=deuda.saldo,
+                cuota_minima=deuda.cuota_minima,
+                vencimiento=deuda.vencimiento,
+                dias_mora=dias_mora(deuda, hoy),
+                estado=deuda.estado,
+            )
+            for deuda in deudor.deudas
+        ],
+        gestiones=deudor.gestiones,
+        promesas=[promesa for deuda in deudor.deudas for promesa in deuda.promesas],
+        links=[link for deuda in deudor.deudas for link in deuda.links],
+    )
+
+
+@router.post("/deudores/{deudor_id}/gestiones", status_code=status.HTTP_201_CREATED, response_model=GestionDetalle)
+def registrar_gestion(deudor_id: int, entrada: GestionEntrada, session: Sesion) -> Gestion:
+    # Serializa la revisión y el registro para que dos solicitudes no excedan el límite.
+    if session.get_bind().dialect.name == "sqlite":
+        session.execute(text("BEGIN IMMEDIATE"))
+    deudor = session.get(Deudor, deudor_id, with_for_update=True)
+    if deudor is None:
+        raise HTTPException(status_code=404, detail="No se encontró al deudor.")
+
+    ahora = ahora_utc()
+    decision = evaluar_gestion(entrada.canal, ahora, deudor.gestiones, estado_deudor(deudor))
+    if not decision.permitida:
+        raise HTTPException(status_code=409, detail={"codigo": decision.codigo, "motivo": decision.motivo})
+
+    # El destinatario se fija al titular, única identidad de contacto en el modelo.
+    gestion = Gestion(deudor_id=deudor.id, canal=entrada.canal, creada_en=ahora)
+    session.add(gestion)
+    session.commit()
+    return gestion
+
+
+@router.get("/deudores/{deudor_id}/conversacion", response_model=list[MensajeDetalle])
+def leer_conversacion(deudor_id: int, session: Sesion) -> list[Mensaje]:
+    if session.get(Deudor, deudor_id) is None:
+        raise HTTPException(status_code=404, detail="No se encontró al deudor.")
+    mensajes = select(Mensaje).where(Mensaje.deudor_id == deudor_id).order_by(Mensaje.creado_en, Mensaje.id)
+    return list(session.scalars(mensajes))
+
+
+@router.post("/deudores/{deudor_id}/conversacion")
+def responder_conversacion(deudor_id: int, entrada: ConversacionEntrada, session: Sesion) -> TurnoDetalle:
+    try:
+        resultado = responder(session, deudor_id, entrada.texto)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail="No se encontró al deudor.") from error
+    return TurnoDetalle.model_validate(resultado)
