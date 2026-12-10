@@ -46,7 +46,8 @@ class ClaudeLLM:
     def completar(self, mensajes: list[dict]) -> TurnoLLM:
         respuesta = self.crear(
             model=self.modelo,
-            max_tokens=1024,
+            # Opus 5.5 siempre razona y ese razonamiento cuenta en max_tokens; un tope bajo corta la respuesta.
+            max_tokens=16000,
             system=f"{SISTEMA}\n\nHoy es {hoy_chile().isoformat()} en Chile.",
             messages=mensajes,
             tools=ESQUEMAS,

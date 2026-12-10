@@ -77,17 +77,18 @@ class ConversacionEntrada(BaseModel):
     texto: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
-class MensajeDetalle(Registro):
-    rol: Rol
-    texto: str
-    creado_en: FechaUTC
-
-
 class Accion(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     tipo: Literal["consulta", "link_pago", "promesa", "derivacion", "bloqueo_guardrail"]
     detalle: str
+
+
+class MensajeDetalle(Registro):
+    rol: Rol
+    texto: str
+    acciones: list[Accion] = []
+    creado_en: FechaUTC
 
 
 class TurnoDetalle(BaseModel):

@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from enum import StrEnum
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -128,6 +128,8 @@ class Mensaje(Base):
     deudor_id: Mapped[int] = mapped_column(ForeignKey("deudores.id"), index=True)
     rol: Mapped[Rol] = mapped_column(_enum(Rol))
     texto: Mapped[str] = mapped_column(Text)
+    # Lo que hizo el agente en el turno (consultas, links, bloqueos del guardrail), para auditarlo después.
+    acciones: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default=text("'[]'"))
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora_utc)
 
     deudor: Mapped[Deudor] = relationship(back_populates="mensajes")

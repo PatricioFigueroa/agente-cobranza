@@ -1,5 +1,5 @@
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import timezone
 from itertools import dropwhile
 
@@ -134,7 +134,15 @@ def responder(session: Session, deudor_id: int, texto: str, llm: LLM | None = No
         else:
             salida, acciones = _conversar(session, deudor, llm if llm is not None else obtener_llm())
             rol = Rol.agente
-        respuesta = Mensaje(deudor_id=deudor_id, rol=rol, texto=salida)
+            if any(accion.tipo == "bloqueo_guardrail" for accion in acciones):
+                # El titular solo ve el texto seguro, así que no puede quedar un link o una promesa que no confirmó.
+                session.rollback()
+                session.scalar(select(Deudor).where(Deudor.id == deudor_id).with_for_update())
+                session.add(Mensaje(deudor_id=deudor_id, rol=Rol.deudor, texto=texto))
+                acciones = [accion for accion in acciones if accion.tipo in {"consulta", "bloqueo_guardrail"}]
+        respuesta = Mensaje(
+            deudor_id=deudor_id, rol=rol, texto=salida, acciones=[asdict(accion) for accion in acciones],
+        )
         session.add(respuesta)
         derivado = deudor.derivada
         session.commit()

@@ -66,6 +66,7 @@ export interface Mensaje {
   id: number
   rol: Rol
   texto: string
+  acciones?: Accion[]
   creado_en: string
 }
 

@@ -82,6 +82,7 @@ def test_configuracion_claude(sesion_agente, monkeypatch, beta):
     assert solicitud["model"] == "claude-opus-5-5"
     assert solicitud["tool_choice"] == {"type": "auto"}
     assert solicitud["output_config"] == {"effort": "low"}
+    assert solicitud["max_tokens"] == 16000
     assert {"thinking", "budget_tokens", "temperature", "top_p"}.isdisjoint(solicitud)
     if beta:
         assert solicitud["betas"] == ["server-side-fallback-2026-07-01"]
@@ -142,6 +143,30 @@ def test_guardrail_guarda_solo_la_respuesta_segura(sesion_agente, texto):
     assert turno.respuesta.texto == RESPUESTA_SEGURA
     assert turno.acciones[0].tipo == "bloqueo_guardrail"
     assert texto not in sesion_agente.scalars(select(Mensaje.texto)).all()
+
+
+def test_bloqueo_descarta_links_y_promesas_del_turno_y_queda_guardado(sesion_agente):
+    llm, _ = sdk_falso(
+        respuesta_sdk(
+            "tool_use",
+            uso("consulta", "consultar_deudas"),
+            uso("link", "generar_link_pago", deuda_id=1, monto=2000),
+            uso("promesa", "registrar_promesa", deuda_id=1, monto=2000,
+                fecha=(hoy_chile() + timedelta(days=1)).isoformat()),
+        ),
+        respuesta_sdk("end_turn", SimpleNamespace(type="text", text="Pague 15 mil en pagos-falsos.cl")),
+    )
+    turno = responder(sesion_agente, 1, "Quiero pagar $2.000 mañana", llm)
+    assert turno.respuesta.texto == RESPUESTA_SEGURA
+    assert [accion.tipo for accion in turno.acciones] == ["consulta", "bloqueo_guardrail"]
+    assert sesion_agente.scalars(select(LinkPago)).all() == []
+    assert sesion_agente.scalars(select(Promesa)).all() == []
+    guardados = sesion_agente.scalars(select(Mensaje).order_by(Mensaje.id)).all()
+    assert [(m.rol, m.texto) for m in guardados] == [
+        (Rol.deudor, "Quiero pagar $2.000 mañana"), (Rol.agente, RESPUESTA_SEGURA),
+    ]
+    assert [accion["tipo"] for accion in guardados[1].acciones] == ["consulta", "bloqueo_guardrail"]
+    assert guardados[0].acciones == []
 
 
 def test_historial_acotado_a_los_ultimos_20_mensajes_del_titular(sesion_agente):

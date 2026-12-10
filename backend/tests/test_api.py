@@ -44,7 +44,8 @@ def agente_simulado(monkeypatch):
         else:
             rol, mensaje = Rol.agente, "Revisé tu cuenta."
             acciones = [SimpleNamespace(tipo="consulta", detalle="Consulta de deudas")]
-        respuesta = Mensaje(deudor_id=deudor_id, rol=rol, texto=mensaje, creado_en=AHORA)
+        respuesta = Mensaje(deudor_id=deudor_id, rol=rol, texto=mensaje, creado_en=AHORA,
+                            acciones=[vars(accion) for accion in acciones])
         session.add_all([Mensaje(deudor_id=deudor_id, rol=Rol.deudor, texto=texto, creado_en=AHORA), respuesta])
         session.commit()
         return SimpleNamespace(respuesta=respuesta, acciones=acciones, derivado=deudor.derivada)
@@ -161,6 +162,8 @@ def test_conversacion_guarda_texto_recortado_y_ordena_historial(client, session,
         ("sistema", "Antes"), ("deudor", texto), ("agente", "Revisé tu cuenta."),
     ]
     assert turno["respuesta"] == historial[-1]
+    assert historial[-1]["acciones"] == turno["acciones"]
+    assert historial[0]["acciones"] == []
 
 
 def test_detalle_refleja_la_derivacion_guardada(client, deudor, monkeypatch):

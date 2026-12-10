@@ -145,6 +145,24 @@ it('agrega el turno al chat, actualiza el detalle y deshabilita el envío al der
   expect(pantalla.text()).not.toContain('escribiendo…')
 })
 
+it('muestra las acciones guardadas, incluido un bloqueo, al recargar la conversación', async () => {
+  const { pantalla } = await abrir('/deudores/1', (url) => {
+    if (url === '/api/deudores/1') return Response.json(detalle)
+    if (url === '/api/deudores/1/conversacion') return Response.json([
+      { id: 3, rol: 'deudor', texto: 'Quiero pagar', acciones: [], creado_en: '2026-12-03T13:00:00Z' },
+      {
+        id: 4, rol: 'agente', texto: 'No pude confirmar la información.', creado_en: '2026-12-03T13:00:01Z',
+        acciones: [{ tipo: 'bloqueo_guardrail', detalle: 'La respuesta contenía un monto no verificado.' }],
+      },
+    ])
+    throw new Error(`Solicitud inesperada ${url}`)
+  })
+
+  const accion = pantalla.get('[role="log"] [data-accion="bloqueo_guardrail"]')
+  expect(accion.text()).toContain('Su respuesta fue bloqueada por el guardrail')
+  expect(accion.attributes('title')).toBe('La respuesta contenía un monto no verificado.')
+})
+
 it('reabre la ficha con el chat deshabilitado cuando el detalle indica derivación', async () => {
   const { pantalla } = await abrir('/deudores/1', (url) => {
     if (url === '/api/deudores/1') return Response.json({ ...detalle, derivada: true })

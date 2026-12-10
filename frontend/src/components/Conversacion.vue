@@ -23,7 +23,7 @@ const enviando = ref(false)
 const listo = computed(() => !cargando.value && !errorHistorial.value && !derivada)
 
 function burbuja(mensaje: Mensaje, acciones?: Accion[]): Burbuja {
-  return { ...mensaje, clave: String(mensaje.id), acciones }
+  return { ...mensaje, clave: String(mensaje.id), acciones: acciones ?? mensaje.acciones }
 }
 
 onMounted(async () => {
