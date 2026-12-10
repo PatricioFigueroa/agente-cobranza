@@ -87,7 +87,7 @@ class Gestion(Base):
     deudor_id: Mapped[int] = mapped_column(ForeignKey("deudores.id"), index=True)
     canal: Mapped[Canal] = mapped_column(_enum(Canal))
     creada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora_utc)
-    resultado: Mapped[str] = mapped_column(String(200), default="enviada")
+    resultado: Mapped[str] = mapped_column(String(200), default="registrada")  # la demo no envía nada: solo registra la gestión
 
     deudor: Mapped[Deudor] = relationship(back_populates="gestiones")
 

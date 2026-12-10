@@ -107,7 +107,7 @@ def test_detalle_muestra_solo_los_campos_publicos(client, session, deudor, reloj
         {"id": deuda.id, "acreedor": "Crédito Demo", "producto": "Consumo", "monto_original": 100_000,
          "saldo": 70_000, "cuota_minima": 10_000, "vencimiento": "2025-06-27", "dias_mora": 10, "estado": "morosa"},
     ]
-    assert detalle["gestiones"] == [{"id": 1, "canal": "email", "creada_en": "2025-07-07T16:00:00Z", "resultado": "enviada"}]
+    assert detalle["gestiones"] == [{"id": 1, "canal": "email", "creada_en": "2025-07-07T16:00:00Z", "resultado": "registrada"}]
     assert detalle["promesas"] == [{"id": 1, "deuda_id": deuda.id, "monto": 10_000,
                                     "fecha_compromiso": "2025-07-09", "estado": "vigente"}]
     assert detalle["links"] == [{"id": 1, "deuda_id": deuda.id, "monto": 10_000,
@@ -128,7 +128,7 @@ def test_gestion_permitida_se_guarda_y_bloquea_la_siguiente(client, session, deu
     ruta = f"/api/deudores/{deudor.id}/gestiones"
     creada = client.post(ruta, json={"canal": "llamada"})
     assert creada.status_code == 201
-    assert creada.json() == {"id": 1, "canal": "llamada", "creada_en": "2025-07-07T16:00:00Z", "resultado": "enviada"}
+    assert creada.json() == {"id": 1, "canal": "llamada", "creada_en": "2025-07-07T16:00:00Z", "resultado": "registrada"}
     bloqueada = client.post(ruta, json={"canal": "visita"})
     assert bloqueada.status_code == 409
     detalle = bloqueada.json()["detail"]

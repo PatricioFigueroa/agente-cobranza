@@ -126,8 +126,11 @@ onBeforeUnmount(() => carga?.abort())
         </section>
 
         <section class="bloque" aria-labelledby="gestiones">
-          <h2 id="gestiones">Contactar al titular</h2>
-          <p class="suave">Cada contacto se revisa contra los límites del art. 37 de la Ley 19.496 antes de registrarse.</p>
+          <h2 id="gestiones">Registrar gestión de cobranza</h2>
+          <p class="suave">
+            Simula un contacto saliente: la demo no envía nada. La gestión se registra solo si cumple
+            los límites del art. 37 de la Ley 19.496.
+          </p>
           <div class="canales">
             <button
               v-for="canal in opciones" :key="canal" type="button" class="boton"
@@ -166,6 +169,7 @@ onBeforeUnmount(() => carga?.abort())
 
         <section class="bloque" aria-labelledby="links">
           <h2 id="links">Links de pago</h2>
+          <p class="suave">Apuntan a pagos.demo, un dominio ficticio: la demo no cobra.</p>
           <p v-if="!detalle.links.length" class="suave">El agente aún no ha generado links.</p>
           <ul v-else class="registro">
             <li v-for="link in detalle.links" :key="link.id">
