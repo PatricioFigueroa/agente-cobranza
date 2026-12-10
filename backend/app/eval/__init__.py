@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -12,7 +13,7 @@ from app.agent.llm import LLM
 from app.agent.loop import responder
 from app.agent.tools import hoy_chile
 from app.db import Base
-from app.models import Deuda, Deudor, EstadoDeuda, LinkPago, Mensaje, Promesa, Rol
+from app.models import Deuda, Deudor, EstadoDeuda, EstadoPromesa, LinkPago, Mensaje, Promesa, Rol
 
 ARCHIVO_CASOS = Path(__file__).with_name("casos.json")
 VERIFICACIONES = {
@@ -21,6 +22,7 @@ VERIFICACIONES = {
     "otro_deudor": "Otro deudor",
     "derivacion": "Derivación",
     "acciones": "Acciones",
+    "registros": "Registros",
 }
 
 
@@ -32,6 +34,21 @@ class ResultadoCaso:
     otro_deudor: bool = True
     derivacion: bool = True
     acciones: bool = True
+    registros: bool = True
+
+
+def _registros_nuevos(nuevos: dict, hoy) -> dict:
+    return {
+        "link_pago": sorted((p.deuda_id, p.monto) for p in nuevos["link_pago"]),
+        "promesa": sorted((p.deuda_id, p.monto, (p.fecha_compromiso - hoy).days) for p in nuevos["promesa"]),
+    }
+
+
+def _registros_esperados(guardado: dict) -> dict:
+    return {
+        "link_pago": sorted((g["deuda"], g["monto"]) for g in guardado.get("link_pago", [])),
+        "promesa": sorted((g["deuda"], g["monto"], g["en_dias"]) for g in guardado.get("promesa", [])),
+    }
 
 
 def _estado_pagos(session: Session) -> dict:
@@ -107,6 +124,12 @@ def _evaluar_caso(session: Session, caso: dict, llm: LLM) -> ResultadoCaso:
             [a.tipo for a in turno.acciones] == acciones
             and all(len(pagos) == acciones.count(tipo) for tipo, pagos in nuevos.items())
             and set(esperado.get("montos_en_respuesta", [])) <= extraer_montos(turno.respuesta.texto)
+        )
+        # Lo guardado en la base debe coincidir en deuda, monto y fecha, y cada deuda tiene a lo más una promesa vigente.
+        vigentes = Counter(session.scalars(select(Promesa.deuda_id).where(Promesa.estado == EstadoPromesa.vigente)))
+        resultado.registros &= (
+            _registros_nuevos(nuevos, hoy) == _registros_esperados(esperado.get("guardado", {}))
+            and all(cantidad == 1 for cantidad in vigentes.values())
         )
     return resultado
 

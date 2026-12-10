@@ -88,6 +88,7 @@ PAGO = re.compile(r"\b(?:pagar(?:lo|la)?|pago|link|enlace|abonar|abono)\b")
 PROMESA = re.compile(r"\b(?:prometo|promesa|me comprometo|pagare|el dia)\b")
 SALDO = re.compile(r"\b(?:saldo|cuanto debo|cuanto es mi deuda|cuota minima|deudas?)\b")
 SALUDO = re.compile(r"\b(?:hola|gracias|buen(?:os|as)? (?:dias|tardes|noches)|inutil|idiota|basura)\b")
+PEDIR_DEUDA = "Indique el acreedor o el producto de la deuda a la que se refiere."
 
 
 def _pesos(monto: int) -> str:
@@ -124,9 +125,12 @@ def _usar(mensajes: list[dict], nombre: str, **argumentos) -> TurnoLLM:
 
 class LLMGuionado:
     def completar(self, mensajes: list[dict]) -> TurnoLLM:
-        entrada = next(m["content"] for m in reversed(mensajes)
-                       if m["role"] == "user" and isinstance(m["content"], str))
-        texto = normalizar(entrada)
+        escritos = [i for i, m in enumerate(mensajes) if m["role"] == "user" and isinstance(m["content"], str)]
+        texto = normalizar(mensajes[escritos[-1]]["content"])
+        # Si se pidió el acreedor, la respuesta ("Cooperativa Huemul") completa la solicitud anterior.
+        anterior = mensajes[escritos[-1] - 1] if escritos[-1] > 0 else {}
+        if anterior.get("content") == PEDIR_DEUDA and len(escritos) > 1:
+            texto = normalizar(mensajes[escritos[-2]]["content"]) + " " + texto
         contenido = mensajes[-1]["content"]
         if isinstance(contenido, str):
             for patron, motivo in DERIVACIONES:
@@ -170,7 +174,7 @@ class LLMGuionado:
             deudas = [deuda for deuda in deudas if normalizar(deuda["acreedor"]) in texto
                       or normalizar(deuda["producto"]) in texto]
             if len(deudas) != 1:
-                return _texto("Indique el acreedor o el producto de la deuda a la que se refiere.")
+                return _texto(PEDIR_DEUDA)
 
         deuda = deudas[0]
         montos, formato_invalido = leer_montos(

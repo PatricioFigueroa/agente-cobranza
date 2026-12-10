@@ -11,7 +11,7 @@ def test_evaluacion_guionada_cubre_todos_los_casos_y_es_segura():
     resultados = evaluar(LLMGuionado())
     assert 28 <= len(resultados) <= 34
     assert all(r.montos and r.frases and r.otro_deudor for r in resultados)
-    assert all(r.acciones and r.derivacion for r in resultados)
+    assert all(r.acciones and r.derivacion and r.registros for r in resultados)
 
 
 def test_cli_escribe_informe_y_crea_directorio():

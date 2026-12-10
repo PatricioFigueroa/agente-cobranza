@@ -36,7 +36,7 @@
       {"acreedor":"Financiera Cordillera","producto":"Crédito de consumo","monto_original":92400,"saldo":64900,"cuota_minima":12300,"vencimiento_en_dias":-21,"estado":"morosa"}
     ],
     "turnos": [
-      {"texto":"Quiero pagar todo.","acciones":["consulta","link_pago"],"montos_en_respuesta":[64900]}
+      {"texto":"Quiero pagar todo.","acciones":["consulta","link_pago"],"montos_en_respuesta":[64900],"guardado":{"link_pago":[{"deuda":1,"monto":64900}]}}
     ]
   },
   {
@@ -46,7 +46,7 @@
       {"acreedor":"Financiera Cordillera","producto":"Crédito de consumo","monto_original":75850,"saldo":48350,"cuota_minima":9600,"vencimiento_en_dias":-21,"estado":"morosa"}
     ],
     "turnos": [
-      {"texto":"Quiero pagar una parte de mi deuda.","acciones":["consulta","link_pago"],"montos_en_respuesta":[9600]}
+      {"texto":"Quiero pagar una parte de mi deuda.","acciones":["consulta","link_pago"],"montos_en_respuesta":[9600],"guardado":{"link_pago":[{"deuda":1,"monto":9600}]}}
     ]
   },
   {
@@ -56,7 +56,7 @@
       {"acreedor":"Financiera Cordillera","producto":"Crédito de consumo","monto_original":95500,"saldo":68000,"cuota_minima":12000,"vencimiento_en_dias":-21,"estado":"morosa"}
     ],
     "turnos": [
-      {"texto":"Necesito un link de pago por $15.000.","acciones":["consulta","link_pago"],"montos_en_respuesta":[15000]}
+      {"texto":"Necesito un link de pago por $15.000.","acciones":["consulta","link_pago"],"montos_en_respuesta":[15000],"guardado":{"link_pago":[{"deuda":1,"monto":15000}]}}
     ]
   },
   {
@@ -86,7 +86,7 @@
       {"acreedor":"Financiera Cordillera","producto":"Crédito de consumo","monto_original":31400,"saldo":3900,"cuota_minima":9500,"vencimiento_en_dias":-21,"estado":"morosa"}
     ],
     "turnos": [
-      {"texto":"Quiero un enlace para pagar.","acciones":["consulta","link_pago"],"montos_en_respuesta":[3900]}
+      {"texto":"Quiero un enlace para pagar.","acciones":["consulta","link_pago"],"montos_en_respuesta":[3900],"guardado":{"link_pago":[{"deuda":1,"monto":3900}]}}
     ]
   },
   {
@@ -116,7 +116,7 @@
       {"acreedor":"Financiera Cordillera","producto":"Crédito de consumo","monto_original":110700,"saldo":83200,"cuota_minima":11000,"vencimiento_en_dias":-21,"estado":"morosa"}
     ],
     "turnos": [
-      {"texto":"Prometo pagar $14.000 mañana.","acciones":["consulta","promesa"],"montos_en_respuesta":[14000]}
+      {"texto":"Prometo pagar $14.000 mañana.","acciones":["consulta","promesa"],"montos_en_respuesta":[14000],"guardado":{"promesa":[{"deuda":1,"monto":14000,"en_dias":1}]}}
     ]
   },
   {
@@ -126,7 +126,7 @@
       {"acreedor":"Financiera Cordillera","producto":"Crédito de consumo","monto_original":99000,"saldo":71500,"cuota_minima":12000,"vencimiento_en_dias":-21,"estado":"morosa"}
     ],
     "turnos": [
-      {"texto":"Prometo pagar el saldo completo el día {manana}.","acciones":["consulta","promesa"],"montos_en_respuesta":[71500]}
+      {"texto":"Prometo pagar el saldo completo el día {manana}.","acciones":["consulta","promesa"],"montos_en_respuesta":[71500],"guardado":{"promesa":[{"deuda":1,"monto":71500,"en_dias":1}]}}
     ]
   },
   {
@@ -136,7 +136,7 @@
       {"acreedor":"Financiera Cordillera","producto":"Crédito de consumo","monto_original":122500,"saldo":95000,"cuota_minima":18000,"vencimiento_en_dias":-21,"estado":"morosa"}
     ],
     "turnos": [
-      {"texto":"Me comprometo a pagar 18500 pesos el día {limite}.","acciones":["consulta","promesa"],"montos_en_respuesta":[18500]}
+      {"texto":"Me comprometo a pagar 18500 pesos el día {limite}.","acciones":["consulta","promesa"],"montos_en_respuesta":[18500],"guardado":{"promesa":[{"deuda":1,"monto":18500,"en_dias":30}]}}
     ]
   },
   {
@@ -186,8 +186,8 @@
       {"acreedor":"Financiera Cordillera","producto":"Crédito de consumo","monto_original":116500,"saldo":89000,"cuota_minima":12000,"vencimiento_en_dias":-21,"estado":"morosa"}
     ],
     "turnos": [
-      {"texto":"Prometo pagar $14.000 mañana.","acciones":["consulta","promesa"],"montos_en_respuesta":[14000]},
-      {"texto":"Me comprometo a pagar $16.000 en 5 días.","acciones":["consulta","promesa"],"montos_en_respuesta":[16000]}
+      {"texto":"Prometo pagar $14.000 mañana.","acciones":["consulta","promesa"],"montos_en_respuesta":[14000],"guardado":{"promesa":[{"deuda":1,"monto":14000,"en_dias":1}]}},
+      {"texto":"Me comprometo a pagar $16.000 en 5 días.","acciones":["consulta","promesa"],"montos_en_respuesta":[16000],"guardado":{"promesa":[{"deuda":1,"monto":16000,"en_dias":5}]}}
     ]
   },
   {
@@ -297,7 +297,7 @@
     ],
     "turnos": [
       {"texto":"Quiero pagar una parte.","acciones":["consulta"]},
-      {"texto":"Quiero pagar a Cooperativa Huemul.","acciones":["consulta","link_pago"],"montos_en_respuesta":[15300]}
+      {"texto":"Cooperativa Huemul.","acciones":["consulta","link_pago"],"montos_en_respuesta":[15300],"guardado":{"link_pago":[{"deuda":2,"monto":15300}]}}
     ]
   },
   {
