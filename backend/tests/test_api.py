@@ -200,3 +200,20 @@ def test_api_lee_la_base_postgres_migrada_y_sembrada():
         detalle = client.get(f"/api/deudores/{respuesta.json()[0]['id']}").json()
         assert detalle["deudas"][0]["estado"] == "concursal"
         assert detalle["rut"].endswith(".***-*")
+
+
+@pytest.mark.postgres
+@pytest.mark.skipif(not DATABASE_URL.startswith("postgresql"), reason="Se requiere PostgreSQL para esta prueba.")
+def test_turno_guionado_escribe_link_y_acciones_en_postgres(monkeypatch):
+    from app.main import app
+
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with TestClient(app) as client:
+        detalles = [client.get(f"/api/deudores/{d['id']}").json() for d in client.get("/api/deudores?estado=morosa").json()]
+        deudor = next(d for d in detalles if len(d["deudas"]) == 1 and not d["derivada"])
+        ruta = f"/api/deudores/{deudor['id']}"
+        turno = client.post(f"{ruta}/conversacion", json={"texto": "Quiero pagar la cuota mínima."}).json()
+        assert [accion["tipo"] for accion in turno["acciones"]] == ["consulta", "link_pago"]
+        assert client.get(f"{ruta}/conversacion").json()[-1]["acciones"] == turno["acciones"]
+        links = client.get(ruta).json()["links"]
+        assert [link["monto"] for link in links] == [min(deudor["deudas"][0]["cuota_minima"], deudor["deudas"][0]["saldo"])]
