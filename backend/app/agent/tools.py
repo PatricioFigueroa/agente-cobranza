@@ -104,7 +104,7 @@ class Herramientas:
         if deuda.estado in ESTADOS_SIN_LINK:
             raise ErrorHerramienta("Esta deuda no admite pagos por enlace.")
         minimo = min(deuda.cuota_minima, deuda.saldo)
-        if not minimo <= monto <= deuda.saldo:
+        if monto <= 0 or not minimo <= monto <= deuda.saldo:
             raise ErrorHerramienta("El monto debe estar entre el mínimo de pago y el saldo disponible.")
         link = LinkPago(deuda_id=deuda.id, monto=monto, token=token_urlsafe(8))
         self.session.add(link)
@@ -112,8 +112,11 @@ class Herramientas:
 
     def registrar_promesa(self, deuda_id: int, monto: int, fecha: str) -> dict:
         deuda = self._deuda(deuda_id)
+        # Las mismas deudas que no admiten link tampoco se gestionan con compromisos.
+        if deuda.estado in ESTADOS_SIN_LINK:
+            raise ErrorHerramienta("Esta deuda no admite compromisos de pago.")
         minimo = min(deuda.cuota_minima, deuda.saldo)
-        if not minimo <= monto <= deuda.saldo:
+        if monto <= 0 or not minimo <= monto <= deuda.saldo:
             raise ErrorHerramienta("El compromiso debe estar entre el mínimo de pago y el saldo.")
         try:
             fecha_compromiso = date.fromisoformat(fecha)

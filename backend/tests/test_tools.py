@@ -74,6 +74,25 @@ def test_promesa_valida_rango_y_reemplaza_solo_una_promesa_vigente(sesion_agente
     assert [p.estado for p in promesas] == [EstadoPromesa.reemplazada, EstadoPromesa.vigente]
 
 
+@pytest.mark.parametrize("estado", [EstadoDeuda.en_juicio, EstadoDeuda.concursal, EstadoDeuda.pagada])
+def test_promesa_rechaza_deudas_que_no_se_gestionan(sesion_agente, estado):
+    sesion_agente.get(Deuda, 1).estado = estado
+    herramientas = Herramientas(sesion_agente, sesion_agente.get(Deudor, 1))
+    with pytest.raises(ErrorHerramienta, match="no admite compromisos"):
+        herramientas.registrar_promesa(1, 1000, (herramientas.hoy + timedelta(days=1)).isoformat())
+    assert sesion_agente.scalars(select(Promesa)).all() == []
+
+
+def test_saldo_cero_no_admite_link_ni_promesa_por_cero(sesion_agente):
+    deuda = sesion_agente.get(Deuda, 1)
+    deuda.saldo = deuda.cuota_minima = 0
+    herramientas = Herramientas(sesion_agente, sesion_agente.get(Deudor, 1))
+    with pytest.raises(ErrorHerramienta):
+        herramientas.generar_link_pago(1, 0)
+    with pytest.raises(ErrorHerramienta):
+        herramientas.registrar_promesa(1, 0, (herramientas.hoy + timedelta(days=1)).isoformat())
+
+
 def test_promesa_por_saldo_menor_que_cuota(sesion_agente):
     sesion_agente.get(Deuda, 1).saldo = 800
     herramientas = Herramientas(sesion_agente, sesion_agente.get(Deudor, 1))
