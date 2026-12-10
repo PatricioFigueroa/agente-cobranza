@@ -1,6 +1,6 @@
 # Agente de cobranza
 
-Agente conversacional que atiende a deudores de crédito de consumo en Chile. Consulta la deuda, genera links de pago, registra promesas de pago y deriva a un ejecutivo cuando corresponde. Tiene dos restricciones duras: nunca escribe un monto que no venga de la base de datos y nunca contacta fuera de lo que permite la ley.
+Agente conversacional que atiende a deudores de crédito de consumo en Chile. Consulta la deuda, genera links de pago, registra promesas de pago y deriva a un ejecutivo cuando corresponde. Tiene dos restricciones duras: una respuesta con un monto o un link que no se puede verificar en la base de datos se bloquea antes de llegar al deudor, y una gestión de cobranza fuera de los límites del art. 37 de la Ley 19.496 no se registra. Los límites de ese control están en [Límites conocidos](#límites-conocidos).
 
 Stack: FastAPI, PostgreSQL (SQLAlchemy 2 y Alembic), Vue 3 con TypeScript, y Claude a través del SDK oficial `anthropic`. Todos los datos son ficticios.
 
