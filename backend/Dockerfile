@@ -6,5 +6,5 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY . .
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
-# Migra, siembra datos ficticios y arranca. El seed reinicia los datos en cada arranque (es una demo).
-CMD ["sh", "-c", "alembic upgrade head && python -m app.seed && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# Migra, siembra datos ficticios solo si la base está vacía y arranca. Reiniciar los datos: python -m app.seed
+CMD ["sh", "-c", "alembic upgrade head && python -m app.seed --si-vacia && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

@@ -1,6 +1,7 @@
+import sys
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .compliance import SANTIAGO, en_utc
@@ -73,6 +74,13 @@ def sembrar(session: Session) -> None:
     session.add_all(deudores)
 
 
-if __name__ == "__main__":
-    with SessionLocal.begin() as session:
+def main(argumentos: list[str], fabrica=SessionLocal) -> None:
+    with fabrica.begin() as session:
+        # Docker la usa al arrancar con --si-vacia para no borrar las conversaciones en cada reinicio.
+        if "--si-vacia" in argumentos and session.scalar(select(Deudor.id).limit(1)) is not None:
+            return
         sembrar(session)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
