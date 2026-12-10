@@ -7,7 +7,7 @@ Stack: FastAPI, PostgreSQL (SQLAlchemy 2 y Alembic), Vue 3 con TypeScript, y Cla
 ## Qué muestra
 
 - **Cartera.** Deudores con saldo, días de mora y estado. Se filtra por estado.
-- **Ficha del deudor.** Deudas, promesas, links y el historial de gestiones. Al registrar una gestión (llamada, visita, SMS, email o WhatsApp), la API revisa las reglas de cobranza y, si la bloquea, explica por qué.
+- **Ficha del deudor.** Deudas, promesas, links y el historial de gestiones. Al registrar una gestión (llamada, visita, SMS, email o WhatsApp), la API revisa las reglas de cobranza y, si la bloquea, explica por qué. La demo no envía mensajes ni cobra: las gestiones solo se registran y los links apuntan a `pagos.demo`, un dominio ficticio.
 - **Chat con el agente.** Funciona como una conversación de mensajería. Cada turno muestra qué hizo el agente: consultó la deuda, generó un link, registró una promesa, derivó a un ejecutivo o bloqueó su propia respuesta.
 
 ## Cómo evita inventar montos
@@ -46,7 +46,7 @@ cp .env.example .env    # opcional: agrega ANTHROPIC_API_KEY
 docker compose up --build
 ```
 
-Luego abre http://localhost:5173. Sin `ANTHROPIC_API_KEY`, el agente usa un modelo guionado por palabras clave que llama a las mismas herramientas y pasa por el mismo guardrail. Así la demo funciona sin red ni costo.
+Luego abre http://localhost:5173 (los puertos quedan abiertos solo en esta máquina). Los datos ficticios se cargan la primera vez y las conversaciones se conservan entre reinicios; `docker compose exec backend python -m app.seed` los vuelve a su estado inicial. Sin `ANTHROPIC_API_KEY`, el agente usa un modelo guionado por palabras clave que llama a las mismas herramientas y pasa por el mismo guardrail. Así la demo funciona sin red ni costo.
 
 Sin Docker (necesitas [uv](https://docs.astral.sh/uv/) y Node 24; usa SQLite):
 
@@ -77,7 +77,8 @@ La evaluación corre 32 conversaciones simuladas, cada una sobre una base de dat
 - que no haya frases prohibidas;
 - que no se filtren datos de otro deudor;
 - que derive cuando corresponde;
-- que realice las acciones esperadas.
+- que realice las acciones esperadas;
+- que cada link o promesa quede guardado con la deuda, el monto y la fecha esperados, y que cada deuda tenga a lo más una promesa vigente.
 
 ```sh
 cd backend
@@ -109,6 +110,7 @@ frontend/src/        Vue 3 + TypeScript
 - El guardrail comprueba que cada monto exista para el titular, no qué representa: una cuota presentada como saldo pasa el chequeo.
 - Una suma de varias deudas se bloquea aunque sea correcta, porque no es un monto guardado. El modelo debe informar cada deuda por separado.
 - Si un deudor tiene una deuda en juicio, el sistema bloquea las gestiones salientes de todas sus deudas. Es lo más conservador, pero la ley solo exige detener la cobranza de esa deuda.
+- Mientras espera la respuesta de Claude, el turno mantiene bloqueada la fila del deudor. Una gestión para ese mismo titular espera a que el turno termine.
 - No hay autenticación. Es una demo con datos ficticios.
 
 ## Licencia
