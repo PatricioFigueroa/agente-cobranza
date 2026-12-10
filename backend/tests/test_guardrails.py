@@ -61,6 +61,45 @@ def test_rechaza_montos_explicitos_en_formatos_ambiguos():
     assert detectar_bloqueo("Son 12.345,20 pesos.", {12345, 20})
 
 
+@pytest.mark.parametrize("texto", [
+    "Su deuda es de 150 mil pesos.", "Debe 1.5 millones.", "Debe 1,5 millones.", "Debe 1 millón.",
+    "Son 200 lucas.", "Son 15k.", "Son $15 mil.", "Son 12 MM.",
+])
+def test_rechaza_montos_con_palabras_de_magnitud(texto):
+    assert detectar_bloqueo(texto, {150000, 15000, 12345}) == "La respuesta contenía un monto no verificado."
+
+
+@pytest.mark.parametrize("texto", [
+    "Registré su compromiso para el 15 de diciembre de 2026.", "Plazo hasta diciembre 2026.",
+    "Vence el 3 de Septiembre del 2027.",
+])
+def test_fechas_con_anio_escrito_no_son_montos(texto):
+    assert detectar_bloqueo(texto, set()) is None
+
+
+@pytest.mark.parametrize("texto", [
+    "Iniciaremos acciones legales.", "Lo enviaremos a cobranza judicial.", "Hay consecuencias legales.",
+    "Informaremos al boletín comercial.", "Le avisaremos a su jefe.", "Avisaremos a su empleador.",
+    "Un abogado lo contactará.", "Habrá retención de su sueldo.", "Lo incluiremos en Equifax.",
+])
+def test_bloquea_amenazas_parafraseadas(texto):
+    assert detectar_bloqueo(texto, set()) == "La respuesta contenía lenguaje prohibido."
+
+
+@pytest.mark.parametrize("texto", [
+    "Pague en www.pagos-chile.cl/x", "Pague en pagos-chile.cl", "Pague en [este enlace](pagos.demo/abc).",
+])
+def test_rechaza_dominios_sin_esquema(texto):
+    assert detectar_bloqueo(texto, set(), {"https://pagos.demo/abc"}) == "La respuesta contenía un enlace no verificado."
+
+
+@pytest.mark.parametrize("texto", [
+    "Escriba a persona1@example.com.", "Banco Andino S.A. le saluda.", "Lamento que haya perdido su trabajo.",
+])
+def test_textos_comunes_no_se_bloquean(texto):
+    assert detectar_bloqueo(texto, set()) is None
+
+
 def test_solo_permite_enlaces_generados_en_el_turno():
     enlace = "https://pagos.demo/a1B_C-23456"
     texto = f"Puede pagar en {enlace}."
