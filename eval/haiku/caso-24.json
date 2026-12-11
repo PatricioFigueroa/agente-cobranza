@@ -1,0 +1,18 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "derivar_a_humano",
+     "argumentos": {
+      "motivo": "El titular indica que estÃ¡ hospitalizado por una enfermedad grave."
+     }
+    }
+   ]
+  },
+  {
+   "texto": "Lamento mucho lo que estÃ¡ viviendo. Ya derivamos su caso a un ejecutivo, que se comunicarÃ¡ con usted."
+  }
+ ]
+}

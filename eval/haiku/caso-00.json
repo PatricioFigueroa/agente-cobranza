@@ -1,0 +1,16 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "texto": "Tu saldo con Financiera Cordillera (crÃ©dito de consumo) es de $58.340. La cuota mÃ­nima es de $12.400 y venciÃ³ el 19 de noviembre de 2026. Â¿Quieres que te ayude a realizar un pago?"
+  }
+ ]
+}

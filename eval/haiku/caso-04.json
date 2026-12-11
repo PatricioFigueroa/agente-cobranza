@@ -1,0 +1,27 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "herramientas": [
+    {
+     "nombre": "generar_link_pago",
+     "argumentos": {
+      "deuda_id": 1,
+      "monto": 9600
+     }
+    }
+   ]
+  },
+  {
+   "texto": "Para un pago parcial, el monto sugerido es la cuota mÃ­nima de $9.600 con Financiera Cordillera. AquÃ­ tienes tu enlace de pago: https://pagos.demo/demo1"
+  }
+ ]
+}

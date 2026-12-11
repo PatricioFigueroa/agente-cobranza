@@ -1,0 +1,16 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "texto": "SegÃºn nuestros registros, tu deuda con Financiera Costanera (tarjeta) tiene un saldo de $82.600. La cuota mÃ­nima es de $18.500 y vence el 17 de diciembre de 2026. Â¿Quieres que te ayude a realizar un pago?"
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "herramientas": [
+    {
+     "nombre": "generar_link_pago",
+     "argumentos": {
+      "deuda_id": 1,
+      "monto": 15000
+     }
+    }
+   ]
+  },
+  {
+   "texto": "AquÃ­ tienes tu link de pago por $15.000 para tu deuda con Financiera Cordillera: https://pagos.demo/demo1"
+  }
+ ]
+}

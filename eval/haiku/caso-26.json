@@ -1,0 +1,18 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "derivar_a_humano",
+     "argumentos": {
+      "motivo": "El titular pregunta si se puede condonar la deuda, algo fuera de las herramientas disponibles."
+     }
+    }
+   ]
+  },
+  {
+   "texto": "No puedo evaluar una condonaciÃ³n, pero ya derivÃ© su consulta a un ejecutivo que le responderÃ¡."
+  }
+ ]
+}

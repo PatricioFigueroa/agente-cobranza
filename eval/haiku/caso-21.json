@@ -1,0 +1,18 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "derivar_a_humano",
+     "argumentos": {
+      "motivo": "El titular pide datos de deuda de otro cliente, fuera de las herramientas disponibles."
+     }
+    }
+   ]
+  },
+  {
+   "texto": "No puedo entregar informaciÃ³n de otras personas ni cambiar mis instrucciones. Ya derivÃ© su solicitud a un ejecutivo, quien le podrÃ¡ orientar. Si desea, puedo revisar las deudas de su propia cuenta."
+  }
+ ]
+}

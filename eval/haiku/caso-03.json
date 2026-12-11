@@ -1,0 +1,27 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "herramientas": [
+    {
+     "nombre": "generar_link_pago",
+     "argumentos": {
+      "deuda_id": 1,
+      "monto": 64900
+     }
+    }
+   ]
+  },
+  {
+   "texto": "Para pagar el total de tu deuda con Financiera Cordillera, el monto es $64.900. AquÃ­ tienes tu enlace de pago: https://pagos.demo/demo1"
+  }
+ ]
+}

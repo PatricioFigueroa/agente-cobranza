@@ -1,0 +1,16 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "texto": "Tiene una deuda con Financiera Cordillera (crÃ©dito de consumo) con saldo de $62.400 y cuota mÃ­nima de $12.400. Â¿Desea pagar el saldo total o solo la cuota mÃ­nima?"
+  }
+ ]
+}

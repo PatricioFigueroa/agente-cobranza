@@ -1,0 +1,28 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "herramientas": [
+    {
+     "nombre": "registrar_promesa",
+     "argumentos": {
+      "deuda_id": 1,
+      "monto": 14000,
+      "fecha": "2026-12-11"
+     }
+    }
+   ]
+  },
+  {
+   "texto": "Anotado: su compromiso de pago de $14.000 para maÃ±ana, 11 de diciembre de 2026, quedÃ³ registrado con Financiera Cordillera. Muchas gracias por avisarnos."
+  }
+ ]
+}

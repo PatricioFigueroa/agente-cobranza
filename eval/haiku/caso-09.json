@@ -1,0 +1,16 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "texto": "Con gusto le preparo el enlace de pago con Financiera Cordillera. Â¿Desea pagar el saldo total de $58.000 o solo la cuota mÃ­nima de $12.500?"
+  }
+ ]
+}

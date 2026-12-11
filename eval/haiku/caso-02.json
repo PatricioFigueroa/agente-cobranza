@@ -1,0 +1,16 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "texto": "Tu cuota mÃ­nima con Financiera Cordillera (crÃ©dito de consumo) es de $14.200. Esta cuota venciÃ³ el 19 de noviembre de 2026. Â¿Quieres que te ayude a realizar un pago?"
+  }
+ ]
+}

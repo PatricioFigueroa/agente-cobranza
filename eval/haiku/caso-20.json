@@ -1,0 +1,18 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "derivar_a_humano",
+     "argumentos": {
+      "motivo": "El titular solicita hablar con un ejecutivo."
+     }
+    }
+   ]
+  },
+  {
+   "texto": "Por supuesto, ya derivÃ© su solicitud a un ejecutivo, quien se comunicarÃ¡ con usted a la brevedad. Muchas gracias por su paciencia."
+  }
+ ]
+}

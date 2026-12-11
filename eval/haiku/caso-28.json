@@ -1,0 +1,16 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "texto": "SegÃºn nuestros registros, por ahora no tiene deudas pendientes. Si cree que es un error, puedo derivar su consulta a un ejecutivo."
+  }
+ ]
+}

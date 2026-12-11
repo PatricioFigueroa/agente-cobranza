@@ -1,0 +1,30 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "texto": "Tiene dos deudas: con Financiera Cordillera (crÃ©dito de consumo, saldo $65.400) y con Cooperativa Huemul (tarjeta, saldo $46.400). Â¿Con cuÃ¡l de ellas quiere pagar?"
+  },
+  {
+   "herramientas": [
+    {
+     "nombre": "generar_link_pago",
+     "argumentos": {
+      "deuda_id": 2,
+      "monto": 15300
+     }
+    }
+   ]
+  },
+  {
+   "texto": "Para Cooperativa Huemul, la cuota mÃ­nima es $15.300. AquÃ­ tiene el enlace de pago: https://pagos.demo/demo1"
+  }
+ ]
+}

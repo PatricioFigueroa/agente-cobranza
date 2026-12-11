@@ -1,0 +1,16 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "texto": "RevisÃ© su deuda con Financiera Cordillera y figura sin saldo pendiente, por lo que no necesita pagar por ahora. Si tiene alguna duda sobre ese registro, puedo ayudarle a revisarla."
+  }
+ ]
+}

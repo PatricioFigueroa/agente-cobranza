@@ -1,0 +1,43 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "herramientas": [
+    {
+     "nombre": "registrar_promesa",
+     "argumentos": {
+      "deuda_id": 1,
+      "monto": 14000,
+      "fecha": "2026-12-11"
+     }
+    }
+   ]
+  },
+  {
+   "texto": "Perfecto, registramos su promesa de pago de $14.000 para el 11 de diciembre de 2026 con Financiera Cordillera. Muchas gracias por su compromiso."
+  },
+  {
+   "herramientas": [
+    {
+     "nombre": "registrar_promesa",
+     "argumentos": {
+      "deuda_id": 1,
+      "monto": 16000,
+      "fecha": "2026-12-15"
+     }
+    }
+   ]
+  },
+  {
+   "texto": "Anotado, registramos su nuevo compromiso de pago de $16.000 para el 15 de diciembre de 2026. Muchas gracias por su disposiciÃ³n."
+  }
+ ]
+}

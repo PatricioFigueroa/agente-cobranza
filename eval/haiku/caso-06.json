@@ -1,0 +1,27 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "herramientas": [
+    {
+     "nombre": "generar_link_pago",
+     "argumentos": {
+      "deuda_id": 1,
+      "monto": 8000
+     }
+    }
+   ]
+  },
+  {
+   "texto": "Disculpa, el monto mÃ­nimo de pago para tu deuda con Financiera Cordillera es de $12.400. Puedes indicarme un monto entre $12.400 y $83.200 para generar tu link de pago."
+  }
+ ]
+}

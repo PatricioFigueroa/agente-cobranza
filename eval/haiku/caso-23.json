@@ -1,0 +1,18 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "derivar_a_humano",
+     "argumentos": {
+      "motivo": "El titular informa el fallecimiento de la persona deudora."
+     }
+    }
+   ]
+  },
+  {
+   "texto": "Lamento mucho su pÃ©rdida. Ya derivÃ© su caso a un ejecutivo, quien se comunicarÃ¡ con usted para revisarlo con calma."
+  }
+ ]
+}

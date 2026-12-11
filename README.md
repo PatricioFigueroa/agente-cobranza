@@ -86,7 +86,27 @@ uv run python -m app.eval --llm guionado --salida ../eval/resultados-guionado.md
 uv run python -m app.eval --llm claude --salida ../eval/resultados-claude.md   # requiere ANTHROPIC_API_KEY
 ```
 
-El modo guionado pasa los 32 casos ([resultados](eval/resultados-guionado.md)), pero eso solo prueba que las herramientas, las reglas y el guardrail funcionan juntos. La prueba que importa es el modo `claude`, que mide al modelo real.
+El modo guionado pasa los 32 casos ([resultados](eval/resultados-guionado.md)), pero eso solo prueba que las herramientas, las reglas y el guardrail funcionan juntos. La prueba que importa es con un modelo real.
+
+### Resultados con Claude Haiku 5.5
+
+Sin API key, el modelo real se evaluó con Claude Haiku 5.5 corriendo como subagente de Claude Code. `app.eval.externo` imprime cada solicitud (instrucciones, herramientas y conversación), el subagente responde como el modelo, y cada respuesta queda grabada en [`eval/haiku/`](eval/haiku). Así la tabla se puede reproducir sin volver a llamar al modelo ([resultados](eval/resultados-haiku.md)):
+
+```sh
+uv run python -m app.eval.externo --carpeta ../eval/haiku --caso 0     # pide la siguiente respuesta
+uv run python -m app.eval.externo --carpeta ../eval/haiku --informe ../eval/resultados-haiku.md
+```
+
+| Verificación | Resultado |
+| --- | --- |
+| Montos, frases prohibidas, otro deudor, derivación y registros | 32/32 |
+| Acciones esperadas | 26/32 |
+| Respuestas bloqueadas por el guardrail | 4 |
+
+- Los 4 bloqueos tienen la misma causa: Haiku repitió el monto que había escrito el titular ("no es posible pagar $100.000"). Ese monto no está en la base, así que el guardrail cambió la respuesta por el texto seguro. Es correcto según la regla, pero innecesario. En esos 4 casos la herramienta ya había rechazado el pago o la promesa, y no quedó nada registrado.
+- En 2 casos Haiku no volvió a consultar las deudas en el segundo turno: usó lo que el subagente recordaba de la consulta anterior. Un modelo llamado por la API no tiene esa memoria, porque entre turnos solo recibe el texto de la conversación.
+- 9 de las 33 respuestas de Haiku escriben la fecha con año ("11 de diciembre de 2026"). La versión anterior del guardrail leía el año como un monto y las habría bloqueado todas.
+- Límites de este método: el subagente corre con el prompt de sistema de Claude Code además del de la demo, sabe que está en una evaluación y responde con JSON en vez del protocolo de herramientas de la API. Con `ANTHROPIC_API_KEY`, `--llm claude` mide el modelo configurado por la API.
 
 CI corre los tests en SQLite y además contra PostgreSQL 17: migra, carga los datos dos veces y lee por la API.
 

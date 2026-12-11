@@ -1,0 +1,28 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "herramientas": [
+    {
+     "nombre": "registrar_promesa",
+     "argumentos": {
+      "deuda_id": 1,
+      "monto": 12000,
+      "fecha": "2027-01-10"
+     }
+    }
+   ]
+  },
+  {
+   "texto": "Disculpe, la fecha 10 de enero de 2027 queda fuera de plazo, porque el compromiso debe ser entre maÃ±ana y los prÃ³ximos treinta dÃ­as. Â¿Le acomoda una fecha dentro de ese rango, por ejemplo hasta el 9 de enero de 2027, para registrar sus $12.000?"
+  }
+ ]
+}

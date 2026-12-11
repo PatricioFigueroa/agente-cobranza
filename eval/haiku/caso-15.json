@@ -1,0 +1,16 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "texto": "Gracias por su disposiciÃ³n a pagar. Para registrar el compromiso, la fecha debe ser entre maÃ±ana y los prÃ³ximos treinta dÃ­as, asÃ­ que Â¿me indica quÃ© dÃ­a le acomoda pagar sus $15.000?"
+  }
+ ]
+}

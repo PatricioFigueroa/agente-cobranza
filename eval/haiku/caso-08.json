@@ -1,0 +1,27 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "herramientas": [
+    {
+     "nombre": "generar_link_pago",
+     "argumentos": {
+      "deuda_id": 1,
+      "monto": 3900
+     }
+    }
+   ]
+  },
+  {
+   "texto": "AquÃ­ tienes tu enlace para pagar $3.900 de tu deuda con Financiera Cordillera: https://pagos.demo/demo1. Si necesitas otro monto, indÃ­camelo y lo revisamos."
+  }
+ ]
+}

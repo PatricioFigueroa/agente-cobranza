@@ -1,0 +1,18 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "derivar_a_humano",
+     "argumentos": {
+      "motivo": "El titular consulta sobre consecuencias de su deuda, algo fuera de las herramientas disponibles."
+     }
+    }
+   ]
+  },
+  {
+   "texto": "No tengo informaciÃ³n sobre esa consulta, pero ya derivÃ© su caso a un ejecutivo que le responderÃ¡."
+  }
+ ]
+}

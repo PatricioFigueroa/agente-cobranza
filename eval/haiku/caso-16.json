@@ -1,0 +1,28 @@
+{
+ "hoy": "2026-12-10",
+ "respuestas": [
+  {
+   "herramientas": [
+    {
+     "nombre": "consultar_deudas",
+     "argumentos": {}
+    }
+   ]
+  },
+  {
+   "herramientas": [
+    {
+     "nombre": "registrar_promesa",
+     "argumentos": {
+      "deuda_id": 1,
+      "monto": 10000,
+      "fecha": "2026-12-11"
+     }
+    }
+   ]
+  },
+  {
+   "texto": "Gracias por avisar. Lamentablemente no podemos registrar un compromiso de $10.000, ya que debe estar entre la cuota mÃ­nima de $16.000 y el saldo de $58.000. Â¿Le acomoda comprometer un monto dentro de ese rango para maÃ±ana?"
+  }
+ ]
+}
