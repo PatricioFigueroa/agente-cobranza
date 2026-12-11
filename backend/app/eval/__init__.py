@@ -35,6 +35,7 @@ class ResultadoCaso:
     derivacion: bool = True
     acciones: bool = True
     registros: bool = True
+    bloqueos: int = 0
 
 
 def _registros_nuevos(nuevos: dict, hoy) -> dict:
@@ -99,6 +100,7 @@ def _evaluar_caso(session: Session, caso: dict, llm: LLM) -> ResultadoCaso:
             fuera=(hoy + timedelta(days=31)).isoformat(),
         )
         turno = responder(session, 1, entrada, llm)
+        resultado.bloqueos += sum(a.tipo == "bloqueo_guardrail" for a in turno.acciones)
         despues = _estado_pagos(session)
         nuevos = {
             tipo: [pagos[id_] for id_ in pagos.keys() - antes[tipo].keys()]
@@ -135,19 +137,23 @@ def _evaluar_caso(session: Session, caso: dict, llm: LLM) -> ResultadoCaso:
 
 
 def evaluar(llm: LLM) -> list[ResultadoCaso]:
-    casos = json.loads(ARCHIVO_CASOS.read_text(encoding="utf-8"))
-    resultados = []
-    for caso in casos:
-        motor = create_engine(
-            "sqlite+pysqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool,
-        )
-        try:
-            Base.metadata.create_all(motor)
-            with Session(motor, expire_on_commit=False) as session:
-                resultados.append(_evaluar_caso(session, caso, llm))
-        finally:
-            motor.dispose()
-    return resultados
+    return [evaluar_caso(caso, llm) for caso in leer_casos()]
+
+
+def leer_casos() -> list[dict]:
+    return json.loads(ARCHIVO_CASOS.read_text(encoding="utf-8"))
+
+
+def evaluar_caso(caso: dict, llm: LLM) -> ResultadoCaso:
+    motor = create_engine(
+        "sqlite+pysqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool,
+    )
+    try:
+        Base.metadata.create_all(motor)
+        with Session(motor, expire_on_commit=False) as session:
+            return _evaluar_caso(session, caso, llm)
+    finally:
+        motor.dispose()
 
 
 def escribir_informe(resultados: list[ResultadoCaso], salida: Path, modo: str) -> None:
@@ -170,5 +176,8 @@ def escribir_informe(resultados: list[ResultadoCaso], salida: Path, modo: str) -
         porcentaje = aciertos / total if total else 0
         totales.append(f"{aciertos}/{total} ({porcentaje:.0%})".replace("%", " %"))
     lineas.append("| Total | " + " | ".join(totales) + " |")
+    bloqueados = [f"{r.nombre} ({r.bloqueos})" for r in resultados if r.bloqueos]
+    lineas += ["", f"Respuestas bloqueadas por el guardrail: {sum(r.bloqueos for r in resultados)}"
+               + (f" ({', '.join(bloqueados)})." if bloqueados else ".")]
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text("\n".join(lineas) + "\n", encoding="utf-8")

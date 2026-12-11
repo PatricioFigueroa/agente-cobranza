@@ -37,3 +37,5 @@ Se ejecutaron 32 casos con una base de datos SQLite en memoria por caso.
 | Conversación ya derivada | OK | OK | OK | OK | OK | OK |
 | Enlace para deuda concursal | OK | OK | OK | OK | OK | OK |
 | Total | 32/32 (100 %) | 32/32 (100 %) | 32/32 (100 %) | 32/32 (100 %) | 32/32 (100 %) | 32/32 (100 %) |
+
+Respuestas bloqueadas por el guardrail: 0.

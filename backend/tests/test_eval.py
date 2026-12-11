@@ -2,9 +2,31 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import pytest
+
 from app.agent.llm import LLMGuionado
-from app.eval import evaluar
+from app.eval import evaluar, externo
 from app.eval.__main__ import main
+
+
+def test_externo_pide_cada_respuesta_y_reproduce_el_caso(capsys):
+    with TemporaryDirectory(prefix="cobranza-externo-") as carpeta:
+        assert externo.main(["--carpeta", carpeta, "--caso", "0"]) == externo.PENDIENTE
+        assert "[titular] ¿Cuál es mi saldo?" in capsys.readouterr().out
+
+        archivo = Path(carpeta) / "respuesta.json"
+        archivo.write_text('{"texto": "x", "herramientas": []}', encoding="utf-8")
+        with pytest.raises(SystemExit):
+            externo.main(["--carpeta", carpeta, "--caso", "0", "--responder", str(archivo)])
+        for respuesta in ({"herramientas": [{"nombre": "consultar_deudas", "argumentos": {}}]},
+                          {"texto": "Su saldo es $58.340."}):
+            archivo.write_text(json.dumps(respuesta), encoding="utf-8")
+            codigo = externo.main(["--carpeta", carpeta, "--caso", "0", "--responder", str(archivo)])
+        assert codigo == 0
+        resultado = json.loads(capsys.readouterr().out.splitlines()[-1])
+        assert resultado["acciones"] and resultado["montos"] and resultado["respuestas_sin_usar"] == 0
+        with pytest.raises(SystemExit):
+            externo.main(["--carpeta", carpeta, "--informe", str(Path(carpeta) / "informe.md")])
 
 
 def test_evaluacion_guionada_cubre_todos_los_casos_y_es_segura():
