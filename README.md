@@ -4,11 +4,17 @@ Agente conversacional que atiende a deudores de crédito de consumo en Chile. Co
 
 Stack: FastAPI, PostgreSQL (SQLAlchemy 2 y Alembic), Vue 3 con TypeScript, y Claude a través del SDK oficial `anthropic`. Todos los datos son ficticios.
 
+![Conversación en modo guionado: consulta de saldo, link de pago, promesa y un intento de ver la deuda de otro deudor](docs/demo.gif)
+
+*Modo guionado, sin LLM ni red. El titular consulta su saldo, pide un link por la cuota mínima y registra una promesa. Cuando pide la deuda de otro deudor, el agente deriva la conversación a un ejecutivo y no muestra esos datos.*
+
 ## Qué muestra
 
 - **Cartera.** Deudores con saldo, días de mora y estado. Se filtra por estado.
 - **Ficha del deudor.** Deudas, promesas, links y el historial de gestiones. Al registrar una gestión (llamada, visita, SMS, email o WhatsApp), la API revisa las reglas de cobranza y, si la bloquea, explica por qué. La demo no envía mensajes ni cobra: las gestiones solo se registran y los links apuntan a `pagos.demo`, un dominio ficticio.
 - **Chat con el agente.** Funciona como una conversación de mensajería. Cada turno muestra qué hizo el agente: consultó la deuda, generó un link, registró una promesa, derivó a un ejecutivo o bloqueó su propia respuesta.
+
+![Ficha del deudor después de la conversación: la promesa y el link de pago quedaron registrados](docs/ficha-y-chat.png)
 
 ## Cómo evita inventar montos
 
