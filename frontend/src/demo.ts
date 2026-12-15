@@ -6,10 +6,13 @@ import { ErrorApi } from './error-api'
 import { formatoCLP, formatoFecha } from './formato'
 
 const dia = 86_400_000
-const fechaChile = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' })
+const fechaChile = new Intl.DateTimeFormat('es-CL', {
+  timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit',
+})
 const intencionPromesa = /^(?:prometo pagar|me comprometo a pagar|pagare)\b/
 const datosPromesa = /^\s+\$?\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:\s+pesos)?\s+(?:manana|(?:en|dentro de)\s+(\d+)\s+dias?|(?:el|para(?: el)?)\s+(\d{4}-\d{2}-\d{2}))[.!]?$/
-const solicitaLink = /^(?:quiero|necesito|dame|enviame|genera|me (?:das|envias|mandas))\s+(?:(?:un|el)\s+)?(?:link|enlace)(?: de pago| para pagar(?: la cuota)?)?[.!?]?$|^quiero pagar(?: la cuota(?: minima)?| el saldo)?[.!]?$/
+const solicitaLink = /^(?:quiero|necesito|dame|enviame|genera|me (?:das|envias|mandas))\s+(?:(?:un|el)\s+)?(?:link|enlace)(?: de pago| para pagar(?: la cuota(?: minima)?| el saldo)?)?[.!?]?$/
+const solicitaPago = /^quiero pagar(?: la cuota(?: minima)?| el saldo)?[.!]?$/
 
 function fechaRelativa(dias: number) {
   return new Date(Date.now() + dias * dia).toISOString()
@@ -20,7 +23,8 @@ function interpretarPromesa(entrada: string) {
   if (!datos) return null
 
   const monto = Number(datos[1]?.replace(/\./g, ''))
-  const hoy = Date.parse(fechaChile.format(new Date()))
+  const { year, month, day } = Object.fromEntries(fechaChile.formatToParts(new Date()).map(({ type, value }) => [type, value]))
+  const hoy = Date.parse(`${year}-${month}-${day}`)
   const fechaIndicada = datos[3]
   const dias = Number(datos[2] ?? 1)
   const fecha = fechaIndicada ? Date.parse(fechaIndicada) : hoy + dias * dia
@@ -161,7 +165,8 @@ export function crearApiDemo() {
       const creada = fechaRelativa(0)
       historial.push({ id: siguienteId++, rol: 'deudor', texto, creado_en: creada })
       const acciones: Accion[] = []
-      const entrada = texto.trim().toLocaleLowerCase('es-CL').normalize('NFD').replace(/\p{Diacritic}/gu, '')
+      const entrada = texto.trim().toLocaleLowerCase('es-CL').normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '').replace(/\s+/g, ' ')
       const deuda = item.deudas[0]
       const minimo = deuda ? Math.min(deuda.cuota_minima, deuda.saldo) : 0
       let respuesta = 'Puedo consultar el saldo, simular un enlace de pago o registrar una promesa.'
@@ -183,11 +188,12 @@ export function crearApiDemo() {
             ? `Indique un monto entre ${formatoCLP(minimo)} y ${formatoCLP(deuda.saldo)} y una fecha entre mañana y los próximos 30 días.`
             : 'Esta ficha no tiene saldo pendiente para registrar una promesa.'
         }
-      } else if (deuda && solicitaLink.test(entrada.replace(/^¿/, ''))) {
-        if (minimo > 0) {
-          item.links.push({ id: siguienteId++, deuda_id: deuda.id, monto: minimo, url: '', creado_en: creada })
+      } else if (deuda && (solicitaPago.test(entrada) || solicitaLink.test(entrada.replace(/^¿/, '')))) {
+        const monto = / el saldo[.!?]?$/.test(entrada) ? deuda.saldo : minimo
+        if (monto > 0) {
+          item.links.push({ id: siguienteId++, deuda_id: deuda.id, monto, url: '', creado_en: creada })
           acciones.push({ tipo: 'link_pago', detalle: 'Se generó un enlace de pago simulado.' })
-          respuesta = `El enlace simulado de ${formatoCLP(minimo)} está en la ficha.`
+          respuesta = `El enlace simulado de ${formatoCLP(monto)} está en la ficha.`
         } else {
           respuesta = 'Esta ficha no tiene saldo pendiente para generar un enlace de pago.'
         }

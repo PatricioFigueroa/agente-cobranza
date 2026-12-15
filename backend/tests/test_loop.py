@@ -337,6 +337,34 @@ def test_guionado_pide_aclarar_un_monto_de_pago_mal_formado(sesion_agente):
     assert sesion_agente.scalars(select(LinkPago)).all() == []
 
 
+@pytest.mark.parametrize(("solicitud", "monto", "monto_visible"), [
+    ("Quiero pagar el saldo", 12345, "$12.345"),
+    ("Quiero pagar la cuota mínima", 1000, "$1.000"),
+    ("Quiero pagar el saldo con un abono de $2.000", 2000, "$2.000"),
+])
+def test_guionado_genera_enlace_por_el_monto_solicitado(sesion_agente, solicitud, monto, monto_visible):
+    turno = responder(sesion_agente, 1, solicitud, LLMGuionado())
+    enlace = sesion_agente.scalars(select(LinkPago)).one()
+    assert enlace.monto == monto
+    assert turno.respuesta.texto == f"Puede pagar {monto_visible} de Crédito (Acreedor 1) en {enlace.url}"
+    assert [accion.tipo for accion in turno.acciones] == ["consulta", "link_pago"]
+
+
+@pytest.mark.parametrize(("solicitud", "lineas"), [
+    ("¿Cuál es mi saldo y mi cuota mínima?", [
+        "Saldo de Crédito (Acreedor 1): $12.345.",
+        "Cuota mínima de Crédito (Acreedor 1): $1.000.",
+    ]),
+    ("¿Cuál es la cuota mínima de mi deuda?", ["Cuota mínima de Crédito (Acreedor 1): $1.000."]),
+])
+def test_guionado_consulta_saldo_y_cuota_minima(sesion_agente, solicitud, lineas):
+    turno = responder(sesion_agente, 1, solicitud, LLMGuionado())
+    assert turno.respuesta.texto.splitlines() == lineas
+    assert [accion.tipo for accion in turno.acciones] == ["consulta"]
+    assert sesion_agente.scalars(select(LinkPago)).all() == []
+    assert sesion_agente.scalars(select(Promesa)).all() == []
+
+
 def test_lookup_error_y_seleccion_de_llm(sesion_agente, monkeypatch):
     with pytest.raises(LookupError):
         responder(sesion_agente, 99, "Hola")

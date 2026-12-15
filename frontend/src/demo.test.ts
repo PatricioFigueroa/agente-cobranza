@@ -99,6 +99,17 @@ it('rechaza enlaces sin saldo pendiente', async () => {
   expect((await demo.detalle(8)).links).toHaveLength(0)
 })
 
+it.each(['Quiero pagar el saldo', '¿Me envías un enlace para pagar el saldo?'])(
+  'genera un enlace por el saldo completo para %s', async (texto) => {
+    const demo = crearApiDemo()
+    const pago = await demo.enviarMensaje(2, texto)
+
+    expect(pago.acciones[0]?.tipo).toBe('link_pago')
+    expect(pago.respuesta.texto).toContain('$89.500')
+    expect((await demo.detalle(2)).links[0]?.monto).toBe(89_500)
+  },
+)
+
 it('procesa un informe mientras el rol de lectura consulta y no puede escribir', async () => {
   vi.useFakeTimers()
   try {

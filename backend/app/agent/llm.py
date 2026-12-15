@@ -302,8 +302,10 @@ DERIVACIONES = (
 )
 TOTAL = re.compile(r"\b(?:todo|toda|total|saldo completo|saldo entero|totalidad)\b")
 PAGO = re.compile(r"\b(?:pagar(?:lo|la)?|pago|link|enlace|abonar|abono)\b")
+PAGO_SALDO = re.compile(r"\bpagar el saldo\b(?! minimo\b)")
 PROMESA = re.compile(r"\b(?:prometo|promesa|me comprometo|pagare|el dia)\b")
 SALDO = re.compile(r"\b(?:saldo|cuanto debo|cuanto es mi deuda|cuota minima|deudas?)\b")
+SALDO_EXPLICITO = re.compile(r"\b(?:saldo|cuanto debo|cuanto es mi deuda)\b")
 SALUDO = re.compile(r"\b(?:hola|gracias|buen(?:os|as)? (?:dias|tardes|noches)|inutil|idiota|basura)\b")
 
 
@@ -329,10 +331,10 @@ def _texto(texto: str) -> TurnoLLM:
     return TurnoLLM("end_turn", [{"type": "text", "text": texto}])
 
 
-def _hechos(concepto: str, referencia: str, deudas: list[dict] | None = None) -> TurnoLLM:
-    hechos = [{"concepto": concepto, "referencia": referencia}]
+def _hechos(referencia: str, *conceptos: str, deudas: list[dict] | None = None) -> TurnoLLM:
+    hechos = [{"concepto": concepto, "referencia": referencia} for concepto in conceptos]
     if deudas is not None:
-        hechos = [{**hechos[0], "deuda_id": deuda["deuda_id"]} for deuda in deudas]
+        hechos = [{**hecho, "deuda_id": deuda["deuda_id"]} for deuda in deudas for hecho in hechos]
     return _texto(json.dumps({"hechos": hechos}, ensure_ascii=False))
 
 
@@ -369,23 +371,25 @@ class LLMGuionado:
             return _texto(MENSAJE_DERIVADO)
         referencia = datos["referencia"]
         if "url" in datos:
-            return _hechos("link_pago", referencia, [datos])
+            return _hechos(referencia, "link_pago", deudas=[datos])
         if "fecha_compromiso" in datos:
-            return _hechos("promesa", referencia, [datos])
+            return _hechos(referencia, "promesa", deudas=[datos])
 
         deudas = datos["deudas"]
         promesa = bool(PROMESA.search(texto))
         pago = bool(PAGO.search(texto)) and "cuanto debo" not in texto
         if not promesa and not pago:
             if not deudas:
-                return _hechos("sin_deudas", referencia)
-            concepto = "cuota_minima" if "cuota minima" in texto else "saldo"
-            return _hechos(concepto, referencia, deudas)
+                return _hechos(referencia, "sin_deudas")
+            if "cuota minima" not in texto:
+                return _hechos(referencia, "saldo", deudas=deudas)
+            conceptos = ("saldo", "cuota_minima") if SALDO_EXPLICITO.search(texto) else ("cuota_minima",)
+            return _hechos(referencia, *conceptos, deudas=deudas)
 
         if not promesa:
             deudas = [deuda for deuda in deudas if deuda["estado"] not in ESTADOS_SIN_LINK and deuda["saldo"] > 0]
         if not deudas:
-            return _hechos("sin_deuda_pagable", referencia)
+            return _hechos(referencia, "sin_deuda_pagable")
         if len(deudas) > 1:
             deudas = [deuda for deuda in deudas if normalizar(deuda["acreedor"]) in texto
                       or normalizar(deuda["producto"]) in texto]
@@ -401,7 +405,7 @@ class LLMGuionado:
         if len(montos) > 1:
             return _texto(PEDIR_MONTO_UNICO)
         monto = next(iter(montos), None)
-        if TOTAL.search(texto) and monto is None:
+        if monto is None and (TOTAL.search(texto) or (not promesa and PAGO_SALDO.search(texto))):
             monto = deuda["saldo"]
         if promesa:
             fecha = _fecha_promesa(texto)
