@@ -19,11 +19,47 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
       CORS_ORIGINS: http://localhost:5173
+      COBRANZA_AUTH_REQUIRED: ${COBRANZA_AUTH_REQUIRED:-0}
+      COBRANZA_TOKEN_OPERADOR: ${COBRANZA_TOKEN_OPERADOR:-}
+      COBRANZA_TOKEN_LECTURA: ${COBRANZA_TOKEN_LECTURA:-}
+      COBRANZA_REDIS_URL: ${COBRANZA_REDIS_URL:-}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_TRACES_HEADERS: ${OTEL_EXPORTER_OTLP_TRACES_HEADERS:-}
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"  # solo esta máquina: con ANTHROPIC_API_KEY, cada turno gasta saldo
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).close()"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    profiles: ["informes"]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 20
+
+  worker:
+    build: ./backend
+    profiles: ["informes"]
+    command: ["python", "-m", "app.worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://cobranza:cobranza@db:5432/cobranza
+      COBRANZA_REDIS_URL: ${COBRANZA_REDIS_URL:-redis://redis:6379/0}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_TRACES_HEADERS: ${OTEL_EXPORTER_OTLP_TRACES_HEADERS:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   frontend:
     build: ./frontend
@@ -34,3 +70,4 @@ services:
 
 volumes:
   pgdata:
+  redisdata:

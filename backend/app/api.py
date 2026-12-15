@@ -1,14 +1,18 @@
 from datetime import date
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 
 from .agent.loop import responder
+from .auth import Identidad, autenticar, exigir_operador
+from .cartera import contar_cartera, estado_deudor
 from .compliance import SANTIAGO, evaluar_gestion
-from .config import anthropic_api_key
+from .config import anthropic_api_key, redis_url
 from .db import get_session
+from .informes import ColaNoDisponible, cola_informes, consultar, encolar
 from .models import Deuda, Deudor, EstadoDeuda, Gestion, Mensaje, ahora_utc
 from .schemas import (
     ConversacionEntrada,
@@ -17,25 +21,20 @@ from .schemas import (
     DeudorResumen,
     GestionDetalle,
     GestionEntrada,
+    InformeCartera,
     MensajeDetalle,
+    ResumenCartera,
     Salud,
+    SesionOperador,
     TurnoDetalle,
 )
+from .telemetria import traza
 
 
 router = APIRouter()
 Sesion = Annotated[Session, Depends(get_session)]
-GRAVEDAD = {
-    EstadoDeuda.pagada: 0,
-    EstadoDeuda.al_dia: 1,
-    EstadoDeuda.morosa: 2,
-    EstadoDeuda.en_juicio: 3,
-    EstadoDeuda.concursal: 4,
-}
-
-
-def estado_deudor(deudor: Deudor) -> EstadoDeuda:
-    return max((deuda.estado for deuda in deudor.deudas), key=GRAVEDAD.__getitem__, default=EstadoDeuda.pagada)
+LECTURA = [Depends(autenticar)]
+ESCRITURA = [Depends(exigir_operador)]
 
 
 def dias_mora(deuda: Deuda, hoy: date) -> int:
@@ -66,7 +65,39 @@ def health() -> Salud:
     return Salud(ok=True, llm="claude" if anthropic_api_key() else "guionado")
 
 
-@router.get("/deudores")
+@router.get("/sesion")
+def sesion_actual(identidad: Identidad) -> SesionOperador:
+    return identidad
+
+
+@router.get("/cartera/resumen", dependencies=LECTURA)
+def resumen_cartera(session: Sesion) -> ResumenCartera:
+    resumen = contar_cartera(session)
+    return ResumenCartera(**resumen.model_dump(), informes_disponibles=bool(redis_url()))
+
+
+@router.post("/cartera/informes", dependencies=ESCRITURA, status_code=status.HTTP_202_ACCEPTED)
+def solicitar_informe() -> InformeCartera:
+    try:
+        with cola_informes() as conexion:
+            return encolar(conexion)
+    except ColaNoDisponible as error:
+        raise HTTPException(503, str(error)) from None
+
+
+@router.get("/cartera/informes/{informe_id}", dependencies=LECTURA)
+def estado_informe(informe_id: UUID) -> InformeCartera:
+    try:
+        with cola_informes() as conexion:
+            informe = consultar(conexion, informe_id)
+    except ColaNoDisponible as error:
+        raise HTTPException(503, str(error)) from None
+    if informe is None:
+        raise HTTPException(404, "No se encontró el informe o ya venció.")
+    return informe
+
+
+@router.get("/deudores", dependencies=LECTURA)
 def listar_deudores(session: Sesion, estado: EstadoDeuda | None = None) -> list[DeudorResumen]:
     deudores = session.scalars(select(Deudor).options(selectinload(Deudor.deudas)).order_by(Deudor.id))
     hoy = ahora_utc().astimezone(SANTIAGO).date()
@@ -78,7 +109,7 @@ def listar_deudores(session: Sesion, estado: EstadoDeuda | None = None) -> list[
     return resultado
 
 
-@router.get("/deudores/{deudor_id}")
+@router.get("/deudores/{deudor_id}", dependencies=LECTURA)
 def detalle_deudor(deudor_id: int, session: Sesion) -> DeudorDetalle:
     deudor = session.get(
         Deudor, deudor_id,
@@ -119,7 +150,10 @@ def detalle_deudor(deudor_id: int, session: Sesion) -> DeudorDetalle:
     )
 
 
-@router.post("/deudores/{deudor_id}/gestiones", status_code=status.HTTP_201_CREATED, response_model=GestionDetalle)
+@router.post(
+    "/deudores/{deudor_id}/gestiones", dependencies=ESCRITURA,
+    status_code=status.HTTP_201_CREATED, response_model=GestionDetalle,
+)
 def registrar_gestion(deudor_id: int, entrada: GestionEntrada, session: Sesion) -> Gestion:
     # Serializa la revisión y el registro para que dos solicitudes no excedan el límite.
     if session.get_bind().dialect.name == "sqlite":
@@ -140,7 +174,7 @@ def registrar_gestion(deudor_id: int, entrada: GestionEntrada, session: Sesion) 
     return gestion
 
 
-@router.get("/deudores/{deudor_id}/conversacion", response_model=list[MensajeDetalle])
+@router.get("/deudores/{deudor_id}/conversacion", dependencies=LECTURA, response_model=list[MensajeDetalle])
 def leer_conversacion(deudor_id: int, session: Sesion) -> list[Mensaje]:
     if session.get(Deudor, deudor_id) is None:
         raise HTTPException(status_code=404, detail="No se encontró al deudor.")
@@ -148,10 +182,21 @@ def leer_conversacion(deudor_id: int, session: Sesion) -> list[Mensaje]:
     return list(session.scalars(mensajes))
 
 
-@router.post("/deudores/{deudor_id}/conversacion")
-def responder_conversacion(deudor_id: int, entrada: ConversacionEntrada, session: Sesion) -> TurnoDetalle:
-    try:
-        resultado = responder(session, deudor_id, entrada.texto)
-    except LookupError as error:
-        raise HTTPException(status_code=404, detail="No se encontró al deudor.") from error
-    return TurnoDetalle.model_validate(resultado)
+@router.post("/deudores/{deudor_id}/conversacion", dependencies=ESCRITURA)
+def responder_conversacion(
+    deudor_id: int, entrada: ConversacionEntrada, session: Sesion, request: Request,
+) -> TurnoDetalle:
+    trazador = getattr(request.app.state, "trazador", None)
+    with traza(trazador, "cobranza.turno") as span:
+        try:
+            resultado = responder(session, deudor_id, entrada.texto)
+        except LookupError as error:
+            raise HTTPException(status_code=404, detail="No se encontró al deudor.") from error
+        turno = TurnoDetalle.model_validate(resultado)
+        if span is not None:
+            tipos = {accion.tipo for accion in turno.acciones}
+            span.set_attribute("cobranza.llm.modo", health().llm)
+            span.set_attribute("cobranza.turno.acciones", len(turno.acciones))
+            span.set_attribute("cobranza.turno.derivado", turno.derivado)
+            span.set_attribute("cobranza.turno.bloqueado", "bloqueo_guardrail" in tipos)
+        return turno
