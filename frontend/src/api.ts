@@ -1,3 +1,8 @@
+import { crearApiDemo } from './demo'
+import { ErrorApi } from './error-api'
+
+export { ErrorApi } from './error-api'
+
 export type EstadoDeuda = 'al_dia' | 'morosa' | 'en_juicio' | 'concursal' | 'pagada'
 export type Canal = 'llamada' | 'visita' | 'sms' | 'email' | 'whatsapp'
 export type EstadoPromesa = 'vigente' | 'cumplida' | 'incumplida' | 'reemplazada'
@@ -7,6 +12,32 @@ export type TipoAccion = 'consulta' | 'link_pago' | 'promesa' | 'derivacion' | '
 export interface Salud {
   ok: true
   llm: 'claude' | 'guionado'
+}
+
+export type RolAcceso = 'operador' | 'lectura'
+
+export interface Sesion {
+  rol: RolAcceso
+  autenticacion_requerida: boolean
+}
+
+export interface IndicadoresCartera {
+  total_deudores: number
+  saldo_total: number
+  deudores_por_estado: Record<EstadoDeuda, number>
+  derivadas: number
+  promesas_vigentes: number
+  gestiones: number
+}
+
+export interface ResumenCartera extends IndicadoresCartera {
+  informes_disponibles: boolean
+}
+
+export interface Informe {
+  id: string
+  estado: 'pendiente' | 'completado' | 'fallido'
+  resumen: IndicadoresCartera | null
 }
 
 export interface DeudorResumen {
@@ -81,29 +112,20 @@ export interface ResultadoTurno {
   derivado: boolean
 }
 
-interface BloqueoGestion {
-  codigo: string
-  motivo: string
+let token = ''
+
+export function guardarToken(valor: string) {
+  token = valor.trim()
 }
-
-export class ErrorApi extends Error {
-  readonly estado: number
-  readonly bloqueo: BloqueoGestion | undefined
-
-  constructor(estado: number, bloqueo?: BloqueoGestion) {
-    super(bloqueo?.motivo ?? 'La API respondió con un error.')
-    this.estado = estado
-    this.bloqueo = bloqueo
-  }
-}
-
-const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
 
 async function solicitar<T>(ruta: string, opciones?: RequestInit): Promise<T> {
-  const respuesta = await fetch(base + ruta, opciones)
+  const base = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
+  const headers = new Headers(opciones?.headers)
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  const respuesta = await fetch(base + ruta, { ...opciones, headers })
   if (!respuesta.ok) {
     if (respuesta.status === 409) {
-      const cuerpo = await respuesta.json().catch(() => null) as { detail?: Partial<BloqueoGestion> } | null
+      const cuerpo = await respuesta.json().catch(() => null) as { detail?: { codigo?: unknown; motivo?: unknown } } | null
       const detalle = cuerpo?.detail
       if (typeof detalle?.codigo === 'string' && typeof detalle.motivo === 'string') {
         throw new ErrorApi(409, { codigo: detalle.codigo, motivo: detalle.motivo })
@@ -122,8 +144,13 @@ function enviar<T>(ruta: string, cuerpo: { canal: Canal } | { texto: string }) {
   })
 }
 
-export const api = {
+const apiHttp = {
   salud: () => solicitar<Salud>('/api/health'),
+  sesion: () => solicitar<Sesion>('/api/sesion'),
+  resumen: () => solicitar<ResumenCartera>('/api/cartera/resumen'),
+  crearInforme: () => solicitar<Informe>('/api/cartera/informes', { method: 'POST' }),
+  informe: (id: string, signal?: AbortSignal) =>
+    solicitar<Informe>(`/api/cartera/informes/${encodeURIComponent(id)}`, { signal }),
   listarDeudores: (estado?: EstadoDeuda, signal?: AbortSignal) => {
     const query = estado ? '?' + new URLSearchParams({ estado }) : ''
     return solicitar<DeudorResumen[]>('/api/deudores' + query, { signal })
@@ -135,4 +162,12 @@ export const api = {
   conversacion: (id: number) => solicitar<Mensaje[]>(`/api/deudores/${id}/conversacion`),
   enviarMensaje: (id: number, texto: string) =>
     enviar<ResultadoTurno>(`/api/deudores/${id}/conversacion`, { texto }),
+}
+
+export const esDemo = import.meta.env.MODE === 'demo'
+const demo = import.meta.env.MODE === 'demo' ? crearApiDemo() : undefined
+export const api: typeof apiHttp = import.meta.env.MODE === 'demo' ? demo! : apiHttp
+
+export function elegirRolDemo(rol: RolAcceso) {
+  demo?.elegirRol(rol)
 }

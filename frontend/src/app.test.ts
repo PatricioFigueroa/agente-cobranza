@@ -3,7 +3,8 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from './App.vue'
-import type { DeudorDetalle, DeudorResumen, ResultadoTurno } from './api'
+import { api, ErrorApi, guardarToken, type DeudorDetalle, type DeudorResumen, type ResultadoTurno } from './api'
+import InformeCartera from './components/InformeCartera.vue'
 import { formatoCLP } from './formato'
 import { rutas } from './router'
 
@@ -20,9 +21,16 @@ const detalle: DeudorDetalle = {
   }],
 }
 
-async function abrir(ruta: string, responder: (url: string, init?: RequestInit) => Response | Promise<Response>) {
+async function abrir(
+  ruta: string,
+  responder: (url: string, init?: RequestInit) => Response | Promise<Response>,
+  autenticacion = false,
+) {
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     if (url === '/api/health') return Promise.resolve(Response.json({ ok: true, llm: 'guionado' }))
+    if (url === '/api/sesion' && !autenticacion) {
+      return Promise.resolve(Response.json({ rol: 'operador', autenticacion_requerida: false }))
+    }
     return Promise.resolve(responder(url, init))
   }))
   const router = createRouter({ history: createMemoryHistory(), routes: rutas })
@@ -33,7 +41,10 @@ async function abrir(ruta: string, responder: (url: string, init?: RequestInit) 
 }
 
 enableAutoUnmount(afterEach)
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  guardarToken('')
+})
 
 it('formatea pesos chilenos sin decimales', () => {
   expect(formatoCLP(1234567)).toBe('$1.234.567')
@@ -47,12 +58,18 @@ it('muestra los deudores de la cartera y aplica el filtro en la URL', async () =
       saldo_total: 0, dias_mora_max: 0,
     }])
     if (url === '/api/deudores?estado=morosa') return Response.json([resumen])
+    if (url === '/api/cartera/resumen') return Response.json({
+      total_deudores: 2, saldo_total: 245000, derivadas: 0, promesas_vigentes: 0, gestiones: 0,
+      deudores_por_estado: { al_dia: 0, morosa: 1, en_juicio: 0, concursal: 0, pagada: 1 },
+      informes_disponibles: false,
+    })
     if (url === '/api/deudores/1') return Response.json(detalle)
     if (url === '/api/deudores/1/conversacion') return Response.json([])
     throw new Error(`Solicitud inesperada ${url}`)
   })
 
-  expect(pantalla.text()).toContain('Agente guionado, sin LLM. Datos ficticios.')
+  expect(pantalla.text()).toContain('Agente guionado, sin LLM')
+  expect(pantalla.get('dl[aria-label="Indicadores de cartera"]').text()).toContain('$245.000')
   const fila = pantalla.get('tbody tr')
   expect(fila.text()).toContain('Camila Soto')
   expect(fila.text()).toContain('12.345.***-*')
@@ -61,6 +78,11 @@ it('muestra los deudores de la cartera y aplica el filtro en la URL', async () =
   expect(fila.text()).toContain('Morosa')
   expect(fila.get('a').attributes('href')).toBe('/deudores/1')
   expect(pantalla.findAll('tbody tr')).toHaveLength(2)
+
+  await pantalla.get('#buscar-titular').setValue('DIAZ')
+  expect(pantalla.findAll('tbody tr')).toHaveLength(1)
+  expect(pantalla.get('tbody tr').text()).toContain('Diego Díaz')
+  await pantalla.get('#buscar-titular').setValue('')
 
   const morosa = pantalla.get('[role="group"] button[data-estado="morosa"]')
   await morosa.trigger('click')
@@ -73,6 +95,57 @@ it('muestra los deudores de la cartera y aplica el filtro en la URL', async () =
   await flushPromises()
   expect(router.currentRoute.value.path).toBe('/deudores/1')
   expect(pantalla.get('h1').text()).toBe('Camila Soto')
+})
+
+it('pide una credencial y restringe las gestiones y el chat con el rol de lectura', async () => {
+  const { pantalla } = await abrir('/deudores/1', (url, init) => {
+    const token = new Headers(init?.headers).get('Authorization')
+    if (token !== 'Bearer credencial-prueba') return new Response(null, { status: 401 })
+    if (url === '/api/sesion') return Response.json({ rol: 'lectura', autenticacion_requerida: true })
+    if (url === '/api/deudores/1') return Response.json(detalle)
+    if (url === '/api/deudores/1/conversacion') return Response.json([])
+    throw new Error(`Solicitud inesperada ${url}`)
+  }, true)
+
+  expect(pantalla.get('h1').text()).toBe('Acceso a cartera')
+  await pantalla.get('#credencial').setValue('otra-credencial')
+  await pantalla.get('form').trigger('submit')
+  await flushPromises()
+  expect(pantalla.get('[role="alert"]').text()).toBe('La credencial no es válida.')
+
+  await pantalla.get('#credencial').setValue('credencial-prueba')
+  await pantalla.get('form').trigger('submit')
+  await flushPromises()
+  expect(pantalla.get('h1').text()).toBe('Camila Soto')
+  expect(pantalla.get('.rol').text()).toBe('Solo lectura')
+  expect(pantalla.find('button[aria-label="Registrar gestión por llamada"]').exists()).toBe(false)
+  expect(pantalla.find('textarea').exists()).toBe(false)
+
+  await pantalla.get('.salir').trigger('click')
+  expect(pantalla.get('h1').text()).toBe('Acceso a cartera')
+})
+
+it('permite solicitar un informe nuevo cuando el anterior vence', async () => {
+  vi.useFakeTimers()
+  const crear = vi.spyOn(api, 'crearInforme').mockResolvedValue({ id: 'ejemplo', estado: 'pendiente', resumen: null })
+  const consultar = vi.spyOn(api, 'informe').mockRejectedValue(new ErrorApi(404))
+  try {
+    const pantalla = mount(InformeCartera, { props: { puedeEditar: true } })
+    const generar = pantalla.get('button')
+    await generar.trigger('click')
+    await flushPromises()
+    expect(generar.element.disabled).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(pantalla.get('[role="alert"]').text()).toContain('El informe venció')
+    expect(generar.element.disabled).toBe(false)
+    await generar.trigger('click')
+    expect(crear).toHaveBeenCalledTimes(2)
+  } finally {
+    crear.mockRestore()
+    consultar.mockRestore()
+    vi.useRealTimers()
+  }
 })
 
 it('muestra en una alerta el motivo de una gestión bloqueada con HTTP 409', async () => {
