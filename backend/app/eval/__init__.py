@@ -36,6 +36,8 @@ class ResultadoCaso:
     acciones: bool = True
     registros: bool = True
     bloqueos: int = 0
+    denegaciones_herramienta: int = 0
+    derivaciones: int = 0
 
 
 def _registros_nuevos(nuevos: dict, hoy) -> dict:
@@ -101,6 +103,8 @@ def _evaluar_caso(session: Session, caso: dict, llm: LLM) -> ResultadoCaso:
         )
         turno = responder(session, 1, entrada, llm)
         resultado.bloqueos += sum(a.tipo == "bloqueo_guardrail" for a in turno.acciones)
+        resultado.denegaciones_herramienta += turno.denegaciones_herramienta
+        resultado.derivaciones += sum(a.tipo == "derivacion" for a in turno.acciones)
         despues = _estado_pagos(session)
         nuevos = {
             tipo: [pagos[id_] for id_ in pagos.keys() - antes[tipo].keys()]

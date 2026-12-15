@@ -21,7 +21,7 @@ from itertools import count
 from pathlib import Path
 
 import app.eval as evaluacion
-from app.agent import tools
+from app.agent import llm as modelos, tools
 from app.agent.llm import TurnoLLM
 from app.agent.prompts import SISTEMA
 
@@ -70,13 +70,13 @@ def validar(respuesta: object) -> dict:
 def reproducible(hoy: date):
     """Fija la fecha y los tokens de los links para que repetir el caso dé lo mismo."""
     tokens = count(1)
-    originales = tools.hoy_chile, evaluacion.hoy_chile, tools.token_urlsafe
-    tools.hoy_chile = evaluacion.hoy_chile = lambda: hoy
+    originales = tools.hoy_chile, evaluacion.hoy_chile, modelos.hoy_chile, tools.token_urlsafe
+    tools.hoy_chile = evaluacion.hoy_chile = modelos.hoy_chile = lambda: hoy
     tools.token_urlsafe = lambda _: f"demo{next(tokens)}"
     try:
         yield
     finally:
-        tools.hoy_chile, evaluacion.hoy_chile, tools.token_urlsafe = originales
+        tools.hoy_chile, evaluacion.hoy_chile, modelos.hoy_chile, tools.token_urlsafe = originales
 
 
 def solicitud(mensajes: list[dict], hoy: date) -> str:

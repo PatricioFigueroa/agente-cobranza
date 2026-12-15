@@ -8,11 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.models import Deuda, Deudor, Mensaje, Rol
+from app.models import Deudor, Mensaje, Rol
 
-from .guardrails import detectar_bloqueo
-from .llm import LLM, obtener_llm
+from .llm import ErrorProveedorLLM, LLM, obtener_llm
 from .prompts import MENSAJE_DERIVADO
+from .respuestas import ErrorRespuesta, ResultadoHerramienta, renderizar_respuesta
 from .tools import ErrorHerramienta, Herramientas
 
 RESPUESTA_SEGURA = "No pude confirmar la información. Puede volver a intentarlo o solicitar atención de un ejecutivo."
@@ -35,9 +35,10 @@ class ResultadoTurno:
     respuesta: Mensaje
     acciones: list[Accion]
     derivado: bool
+    denegaciones_herramienta: int = 0
 
 
-def _conversar(session: Session, deudor: Deudor, llm: LLM) -> tuple[str, list[Accion]]:
+def _conversar(session: Session, deudor: Deudor, llm: LLM) -> tuple[str, list[Accion], int]:
     historial = session.scalars(
         select(Mensaje)
         .where(Mensaje.deudor_id == deudor.id)
@@ -49,20 +50,19 @@ def _conversar(session: Session, deudor: Deudor, llm: LLM) -> tuple[str, list[Ac
         {"role": "user" if mensaje.rol == Rol.deudor else "assistant", "content": mensaje.texto}
         for mensaje in historial_desde_deudor
     ]
-    deudas = session.execute(
-        select(Deuda.saldo, Deuda.cuota_minima, Deuda.monto_original).where(Deuda.deudor_id == deudor.id)
-    )
-    montos_permitidos = {monto for deuda in deudas for monto in deuda}
-    enlaces_permitidos = set()
     herramientas = Herramientas(session, deudor)
     acciones = []
-    respuesta = RESPUESTA_SEGURA
+    resultados_exitosos = {}
+    errores = set()
+    referencias = set()
+    denegaciones = 0
+    respuesta = ""
     motivo_derivacion = None
 
     for _ in range(6):
         try:
             turno = llm.completar(mensajes)
-        except (anthropic.RateLimitError, anthropic.APIStatusError, anthropic.APIConnectionError):
+        except (ErrorProveedorLLM, anthropic.APIStatusError, anthropic.APIConnectionError):
             motivo_derivacion = "El servicio de conversación no estuvo disponible."
             break
         if turno.stop_reason == "refusal":
@@ -70,28 +70,30 @@ def _conversar(session: Session, deudor: Deudor, llm: LLM) -> tuple[str, list[Ac
             break
         if turno.stop_reason in {"end_turn", "stop_sequence"}:
             respuesta = "\n".join(b["text"] for b in turno.bloques if b["type"] == "text").strip()
-            respuesta = respuesta or RESPUESTA_SEGURA
             break
         if turno.stop_reason != "tool_use":
             break
 
+        llamadas = [bloque for bloque in turno.bloques if bloque["type"] == "tool_use"]
+        referencias_nuevas = {bloque["id"] for bloque in llamadas}
+        if len(referencias_nuevas) != len(llamadas) or referencias_nuevas & referencias:
+            acciones.append(Accion("bloqueo_guardrail", "El turno contenía referencias de herramienta duplicadas."))
+            return RESPUESTA_SEGURA, acciones, denegaciones
+        referencias.update(referencias_nuevas)
         resultados = []
-        for bloque in turno.bloques:
-            if bloque["type"] != "tool_use":
-                continue
+        for bloque in llamadas:
             nombre = bloque["name"]
             try:
                 datos = herramientas.ejecutar(nombre, bloque["input"])
             except ErrorHerramienta as error:
                 contenido = str(error)
+                errores.add(contenido)
+                denegaciones += 1
                 es_error = True
             else:
                 acciones.append(Accion(*ACCIONES_HERRAMIENTA[nombre]))
-                if "monto" in datos:
-                    montos_permitidos.add(datos["monto"])
-                if "url" in datos:
-                    enlaces_permitidos.add(datos["url"])
-                contenido = json.dumps(datos, ensure_ascii=False)
+                resultados_exitosos[bloque["id"]] = ResultadoHerramienta(nombre, datos)
+                contenido = json.dumps({**datos, "referencia": bloque["id"]}, ensure_ascii=False)
                 es_error = False
             resultados.append({
                 "type": "tool_result", "tool_use_id": bloque["id"], "content": contenido, "is_error": es_error,
@@ -107,13 +109,16 @@ def _conversar(session: Session, deudor: Deudor, llm: LLM) -> tuple[str, list[Ac
         herramientas.derivar_a_humano(motivo_derivacion)
         acciones.append(Accion("derivacion", motivo_derivacion))
     if deudor.derivada:
-        return MENSAJE_DERIVADO, acciones
+        return MENSAJE_DERIVADO, acciones, denegaciones
 
-    bloqueo = detectar_bloqueo(respuesta, montos_permitidos, enlaces_permitidos)
-    if bloqueo:
-        acciones.append(Accion("bloqueo_guardrail", bloqueo))
+    if not respuesta and not any(accion.tipo in {"link_pago", "promesa"} for accion in acciones):
+        return RESPUESTA_SEGURA, acciones, denegaciones
+    try:
+        respuesta = renderizar_respuesta(respuesta, resultados_exitosos, errores)
+    except ErrorRespuesta as bloqueo:
+        acciones.append(Accion("bloqueo_guardrail", str(bloqueo)))
         respuesta = RESPUESTA_SEGURA
-    return respuesta, acciones
+    return respuesta, acciones, denegaciones
 
 
 def responder(session: Session, deudor_id: int, texto: str, llm: LLM | None = None) -> ResultadoTurno:
@@ -129,17 +134,21 @@ def responder(session: Session, deudor_id: int, texto: str, llm: LLM | None = No
         session.flush()
         # SQLite ignora FOR UPDATE. Releer el estado tras adquirir el bloqueo de escritura evita usar uno obsoleto.
         session.refresh(deudor, attribute_names=["derivada"])
+        denegaciones = 0
         if deudor.derivada:
             salida, acciones, rol = MENSAJE_DERIVADO, [], Rol.sistema
         else:
-            salida, acciones = _conversar(session, deudor, llm if llm is not None else obtener_llm())
             rol = Rol.agente
-            if any(accion.tipo == "bloqueo_guardrail" for accion in acciones):
-                # El titular solo ve el texto seguro, así que no puede quedar un link o una promesa que no confirmó.
-                session.rollback()
-                session.scalar(select(Deudor).where(Deudor.id == deudor_id).with_for_update())
-                session.add(Mensaje(deudor_id=deudor_id, rol=Rol.deudor, texto=texto))
-                acciones = [accion for accion in acciones if accion.tipo in {"consulta", "bloqueo_guardrail"}]
+            with session.begin_nested() as efectos:
+                salida, acciones, denegaciones = _conversar(session, deudor, llm if llm is not None else obtener_llm())
+                tipos = {accion.tipo for accion in acciones}
+                derivacion = "derivacion" in tipos
+                if "bloqueo_guardrail" in tipos or (derivacion and tipos & {"link_pago", "promesa"}):
+                    # Los pagos deben quedar confirmados en el texto visible del turno.
+                    efectos.rollback()
+                    acciones = [accion for accion in acciones if accion.tipo not in {"link_pago", "promesa"}]
+            if derivacion:
+                deudor.derivada = True
         respuesta = Mensaje(
             deudor_id=deudor_id, rol=rol, texto=salida, acciones=[asdict(accion) for accion in acciones],
         )
@@ -152,4 +161,4 @@ def responder(session: Session, deudor_id: int, texto: str, llm: LLM | None = No
 
     if respuesta.creado_en.tzinfo is None:
         set_committed_value(respuesta, "creado_en", respuesta.creado_en.replace(tzinfo=timezone.utc))
-    return ResultadoTurno(respuesta, acciones, derivado)
+    return ResultadoTurno(respuesta, acciones, derivado, denegaciones)
