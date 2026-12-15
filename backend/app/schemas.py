@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
@@ -97,3 +98,27 @@ class TurnoDetalle(BaseModel):
     respuesta: MensajeDetalle
     acciones: list[Accion]
     derivado: bool
+
+
+class SesionOperador(BaseModel):
+    rol: Literal["operador", "lectura"]
+    autenticacion_requerida: bool
+
+
+class ConteosCartera(BaseModel):
+    total_deudores: int
+    saldo_total: int
+    deudores_por_estado: dict[EstadoDeuda, int]
+    derivadas: int
+    promesas_vigentes: int
+    gestiones: int
+
+
+class ResumenCartera(ConteosCartera):
+    informes_disponibles: bool
+
+
+class InformeCartera(BaseModel):
+    id: UUID
+    estado: Literal["pendiente", "completado", "fallido"]
+    resumen: ConteosCartera | None = None

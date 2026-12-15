@@ -19,7 +19,9 @@ def test_externo_pide_cada_respuesta_y_reproduce_el_caso(capsys):
         with pytest.raises(SystemExit):
             externo.main(["--carpeta", carpeta, "--caso", "0", "--responder", str(archivo)])
         for respuesta in ({"herramientas": [{"nombre": "consultar_deudas", "argumentos": {}}]},
-                          {"texto": "Su saldo es $58.340."}):
+                          {"texto": json.dumps({"hechos": [
+                              {"concepto": "saldo", "deuda_id": 1, "referencia": "r1_0"},
+                          ]})}):
             archivo.write_text(json.dumps(respuesta), encoding="utf-8")
             codigo = externo.main(["--carpeta", carpeta, "--caso", "0", "--responder", str(archivo)])
         assert codigo == 0

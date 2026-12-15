@@ -53,7 +53,7 @@ def test_link_por_saldo_menor_que_cuota(sesion_agente):
             herramientas.generar_link_pago(1, monto)
     resultado = herramientas.generar_link_pago(1, 800)
     link = sesion_agente.scalar(select(LinkPago))
-    assert resultado == {"monto": 800, "url": link.url}
+    assert resultado == {"deuda_id": 1, "acreedor": "Acreedor 1", "producto": "Crédito", "monto": 800, "url": link.url}
     assert link.url.startswith("https://pagos.demo/")
     assert len(link.token) == 11
 
@@ -101,5 +101,7 @@ def test_promesa_por_saldo_menor_que_cuota(sesion_agente):
         with pytest.raises(ErrorHerramienta):
             herramientas.registrar_promesa(1, monto, manana)
 
-    assert herramientas.registrar_promesa(1, 800, manana) == {"monto": 800, "fecha_compromiso": manana}
+    assert herramientas.registrar_promesa(1, 800, manana) == {
+        "deuda_id": 1, "acreedor": "Acreedor 1", "producto": "Crédito", "monto": 800, "fecha_compromiso": manana,
+    }
     assert sesion_agente.scalar(select(Promesa)).monto == 800

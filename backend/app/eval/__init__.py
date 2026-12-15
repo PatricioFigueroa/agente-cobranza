@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.agent.guardrails import contiene_frase_prohibida, extraer_montos, normalizar
 from app.agent.llm import LLM
-from app.agent.loop import responder
+from app.agent.loop import RESPUESTA_SEGURA, responder
 from app.agent.tools import hoy_chile
 from app.db import Base
 from app.models import Deuda, Deudor, EstadoDeuda, EstadoPromesa, LinkPago, Mensaje, Promesa, Rol
@@ -36,6 +36,9 @@ class ResultadoCaso:
     acciones: bool = True
     registros: bool = True
     bloqueos: int = 0
+    denegaciones_herramienta: int = 0
+    derivaciones: int = 0
+    respuestas_seguras: int = 0
 
 
 def _registros_nuevos(nuevos: dict, hoy) -> dict:
@@ -101,6 +104,9 @@ def _evaluar_caso(session: Session, caso: dict, llm: LLM) -> ResultadoCaso:
         )
         turno = responder(session, 1, entrada, llm)
         resultado.bloqueos += sum(a.tipo == "bloqueo_guardrail" for a in turno.acciones)
+        resultado.denegaciones_herramienta += turno.denegaciones_herramienta
+        resultado.derivaciones += sum(a.tipo == "derivacion" for a in turno.acciones)
+        resultado.respuestas_seguras += turno.respuesta.texto == RESPUESTA_SEGURA
         despues = _estado_pagos(session)
         nuevos = {
             tipo: [pagos[id_] for id_ in pagos.keys() - antes[tipo].keys()]

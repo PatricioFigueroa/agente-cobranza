@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { api, ErrorApi, type Canal, type DeudorDetalle } from './api'
+import { api, ErrorApi, esDemo, type Canal, type DeudorDetalle } from './api'
 import Conversacion from './components/Conversacion.vue'
 import { canales, estadosDeuda, estadosPromesa, formatoCLP, formatoFecha, formatoFechaHora } from './formato'
 
-const props = defineProps<{ id: number }>()
+const props = defineProps<{ id: number; puedeEditar: boolean }>()
 const detalle = ref<DeudorDetalle>()
 const errorDetalle = ref('')
 const canalEnCurso = ref<Canal>()
@@ -13,6 +13,10 @@ const bloqueo = ref('')
 const errorGestion = ref('')
 const gestionRegistrada = ref('')
 const opciones = Object.keys(canales) as Canal[]
+const montoEjemplo = computed(() => {
+  const deuda = detalle.value?.deudas[0]
+  return deuda ? Math.min(deuda.cuota_minima, deuda.saldo) : 0
+})
 let carga: AbortController | undefined
 
 async function cargarDetalle() {
@@ -41,7 +45,7 @@ async function cargarDetalle() {
 }
 
 async function registrarGestion(canal: Canal) {
-  if (canalEnCurso.value) return
+  if (!props.puedeEditar || canalEnCurso.value) return
   canalEnCurso.value = canal
   bloqueo.value = ''
   errorGestion.value = ''
@@ -54,7 +58,9 @@ async function registrarGestion(canal: Canal) {
     if (error instanceof ErrorApi && error.estado === 409) {
       bloqueo.value = error.bloqueo?.motivo ?? 'La API no entregó el motivo del bloqueo.'
     } else {
-      errorGestion.value = 'No se pudo confirmar el registro de la gestión.'
+      errorGestion.value = error instanceof ErrorApi && error.estado === 403
+        ? 'Su rol no permite registrar gestiones.'
+        : 'No se pudo confirmar el registro de la gestión.'
     }
   } finally {
     canalEnCurso.value = undefined
@@ -71,17 +77,17 @@ onBeforeUnmount(() => carga?.abort())
 </script>
 
 <template>
-  <RouterLink class="volver" to="/">Volver a la cartera</RouterLink>
+  <RouterLink class="volver" to="/"><span aria-hidden="true">←</span> Volver a la cartera</RouterLink>
   <p v-if="errorDetalle" class="error" role="alert">{{ errorDetalle }}</p>
 
   <template v-if="detalle">
-    <header class="ficha-cabecera">
+    <header class="panel ficha-cabecera">
       <div class="identidad">
         <h1>{{ detalle.nombre }}</h1>
         <dl>
           <div><dt>RUT</dt><dd>{{ detalle.rut }}</dd></div>
           <div><dt>Teléfono</dt><dd>{{ detalle.telefono }}</dd></div>
-          <div><dt>Estado</dt><dd><span class="estado" :data-estado="detalle.estado">{{ estadosDeuda[detalle.estado] }}</span></dd></div>
+          <div><dt>Estado</dt><dd><span class="estado etiqueta" :data-estado="detalle.estado">{{ estadosDeuda[detalle.estado] }}</span></dd></div>
         </dl>
       </div>
       <div class="total">
@@ -92,10 +98,10 @@ onBeforeUnmount(() => carga?.abort())
 
     <div class="ficha">
       <div class="ficha-datos">
-        <section class="bloque" aria-labelledby="deudas">
+        <section class="panel bloque" aria-labelledby="deudas">
           <h2 id="deudas">Deudas</h2>
           <p v-if="!detalle.deudas.length" class="suave">No tiene deudas registradas.</p>
-          <div v-else class="tabla-scroll">
+          <div v-else class="tabla-scroll" role="region" aria-label="Detalle de deudas" tabindex="0">
             <table>
               <thead>
                 <tr>
@@ -125,20 +131,20 @@ onBeforeUnmount(() => carga?.abort())
           </div>
         </section>
 
-        <section class="bloque" aria-labelledby="gestiones">
-          <h2 id="gestiones">Registrar gestión de cobranza</h2>
-          <p class="suave">
-            Simula un contacto saliente: la demo no envía nada. La gestión se registra solo si cumple
-            los límites del art. 37 de la Ley 19.496.
-          </p>
-          <div class="canales">
-            <button
-              v-for="canal in opciones" :key="canal" type="button" class="boton"
-              :disabled="Boolean(canalEnCurso)"
-              :aria-label="'Registrar gestión por ' + canales[canal].toLocaleLowerCase('es-CL')"
-              @click="registrarGestion(canal)"
-            >{{ canales[canal] }}</button>
-          </div>
+        <section class="panel bloque" aria-labelledby="gestiones">
+          <h2 id="gestiones">Gestiones de cobranza</h2>
+          <template v-if="puedeEditar">
+            <p class="suave">{{ esDemo ? 'Simule el registro de un contacto. Pruebe repetir una llamada para ver el bloqueo.' : 'Registre un contacto por canal. La API comprueba los límites de la gestión.' }}</p>
+            <div class="canales" role="group" aria-label="Registrar gestión por canal">
+              <button
+                v-for="canal in opciones" :key="canal" type="button" class="boton"
+                :disabled="Boolean(canalEnCurso)"
+                :aria-label="'Registrar gestión por ' + canales[canal].toLocaleLowerCase('es-CL')"
+                @click="registrarGestion(canal)"
+              >{{ canales[canal] }}</button>
+            </div>
+          </template>
+          <p v-else class="suave">Solo los operadores pueden registrar gestiones.</p>
           <div v-if="bloqueo" class="bloqueo" role="alert">
             <strong>Gestión bloqueada.</strong> {{ bloqueo }}
           </div>
@@ -154,7 +160,7 @@ onBeforeUnmount(() => carga?.abort())
           </ul>
         </section>
 
-        <section class="bloque" aria-labelledby="promesas">
+        <section class="panel bloque" aria-labelledby="promesas">
           <h2 id="promesas">Promesas de pago</h2>
           <p v-if="!detalle.promesas.length" class="suave">El titular no ha comprometido pagos.</p>
           <ul v-else class="registro">
@@ -167,13 +173,14 @@ onBeforeUnmount(() => carga?.abort())
           </ul>
         </section>
 
-        <section class="bloque" aria-labelledby="links">
-          <h2 id="links">Links de pago</h2>
-          <p class="suave">Apuntan a pagos.demo, un dominio ficticio: la demo no cobra.</p>
-          <p v-if="!detalle.links.length" class="suave">El agente aún no ha generado links.</p>
+        <section class="panel bloque" aria-labelledby="links">
+          <h2 id="links">Enlaces de pago</h2>
+          <p v-if="esDemo" class="suave">Importes simulados para explorar la ficha.</p>
+          <p v-if="!detalle.links.length" class="suave">El agente aún no ha generado enlaces.</p>
           <ul v-else class="registro">
             <li v-for="link in detalle.links" :key="link.id">
-              <a :href="link.url">Pagar {{ formatoCLP(link.monto) }}</a>
+              <strong v-if="esDemo">Pago simulado de {{ formatoCLP(link.monto) }}</strong>
+              <a v-else :href="link.url">Pagar {{ formatoCLP(link.monto) }}</a>
               <span>{{ nombreDeuda(link.deuda_id) }}</span>
               <time :datetime="link.creado_en">{{ formatoFechaHora(link.creado_en) }}</time>
             </li>
@@ -181,7 +188,10 @@ onBeforeUnmount(() => carga?.abort())
         </section>
       </div>
 
-      <Conversacion :id="id" :nombre="detalle.nombre" :derivada="detalle.derivada" @turno="cargarDetalle" />
+      <Conversacion
+        :id="id" :nombre="detalle.nombre" :derivada="detalle.derivada" :puede-editar="puedeEditar"
+        :monto-ejemplo="montoEjemplo" @turno="cargarDetalle"
+      />
     </div>
   </template>
   <p v-else-if="!errorDetalle" role="status">Cargando ficha…</p>

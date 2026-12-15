@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { api, type Accion, type Mensaje } from '../api'
-import { accionesTurno, formatoFechaHora, roles } from '../formato'
+import { api, esDemo, type Accion, type Mensaje } from '../api'
+import { accionesTurno, formatoCLP, formatoFechaHora, roles } from '../formato'
 
 type Burbuja = Pick<Mensaje, 'rol' | 'texto'> & {
   clave: string
@@ -9,7 +9,9 @@ type Burbuja = Pick<Mensaje, 'rol' | 'texto'> & {
   acciones?: Accion[]
 }
 
-const { id, nombre, derivada } = defineProps<{ id: number; nombre: string; derivada: boolean }>()
+const { id, nombre, derivada, puedeEditar, montoEjemplo } = defineProps<{
+  id: number; nombre: string; derivada: boolean; puedeEditar: boolean; montoEjemplo: number
+}>()
 const emit = defineEmits<{ turno: [] }>()
 const avisoSistema = 'Un ejecutivo continuará esta conversación.'
 const mensajes = ref<Burbuja[]>([])
@@ -20,7 +22,20 @@ const cargando = ref(true)
 const errorHistorial = ref(false)
 const errorEnvio = ref(false)
 const enviando = ref(false)
-const listo = computed(() => !cargando.value && !errorHistorial.value && !derivada)
+const listo = computed(() => !cargando.value && !errorHistorial.value && !derivada && puedeEditar)
+const ejemplos = computed(() => [
+  { etiqueta: 'Consultar saldo', mensaje: '¿Cuánto debo?' },
+  ...(montoEjemplo > 0 ? [
+    { etiqueta: 'Simular pago', mensaje: 'Quiero un enlace para pagar la cuota' },
+    { etiqueta: 'Prometer un pago', mensaje: `Prometo pagar ${formatoCLP(montoEjemplo)} en 5 días` },
+  ] : []),
+  { etiqueta: 'Pedir un ejecutivo', mensaje: 'Quiero hablar con un ejecutivo' },
+])
+
+function usarEjemplo(mensaje: string) {
+  texto.value = mensaje
+  campoMensaje.value?.focus()
+}
 
 function burbuja(mensaje: Mensaje, acciones?: Accion[]): Burbuja {
   return { ...mensaje, clave: String(mensaje.id), acciones: acciones ?? mensaje.acciones }
@@ -69,8 +84,9 @@ async function enviar() {
 <template>
   <section class="chat" aria-labelledby="titulo-chat">
     <header class="chat-cabecera">
-      <h2 id="titulo-chat">Conversación por WhatsApp</h2>
-      <p class="suave">Usted escribe como {{ nombre }} y responde el agente.</p>
+      <h2 id="titulo-chat">{{ esDemo ? 'Conversación simulada' : 'Conversación por WhatsApp' }}</h2>
+      <p v-if="puedeEditar" class="suave">Usted escribe como {{ nombre }} y responde el agente.</p>
+      <p v-else class="suave">Historial en modo de solo lectura.</p>
     </header>
     <div
       ref="historial" class="chat-historial" role="log"
@@ -78,9 +94,7 @@ async function enviar() {
     >
       <p v-if="cargando" class="suave" role="status">Cargando conversación…</p>
       <p v-else-if="errorHistorial" class="error" role="alert">No se pudo cargar la conversación.</p>
-      <p v-else-if="!mensajes.length" class="suave">
-        Pruebe con «¿cuánto debo?», «quiero pagar la cuota» o «prometo pagar $50.000 en 5 días».
-      </p>
+      <p v-else-if="!mensajes.length" class="suave">Todavía no hay mensajes en esta conversación.</p>
       <div v-for="mensaje in mensajes" :key="mensaje.clave" class="entrada" :data-rol="mensaje.rol">
         <div class="burbuja"><p>{{ mensaje.texto }}</p></div>
         <span v-if="mensaje.creado_en" class="meta">
@@ -100,7 +114,11 @@ async function enviar() {
         <span class="suave">{{ avisoSistema }}</span>
       </p>
       <p v-if="errorEnvio" class="error" role="alert">No se pudo enviar. El texto sigue en el campo.</p>
-      <form class="chat-formulario" @submit.prevent="enviar">
+      <div v-if="esDemo && listo" class="ejemplos" role="group" aria-label="Ejemplos de mensajes">
+        <button v-for="ejemplo in ejemplos" :key="ejemplo.etiqueta" type="button" class="boton"
+          :disabled="enviando" @click="usarEjemplo(ejemplo.mensaje)">{{ ejemplo.etiqueta }}</button>
+      </div>
+      <form v-if="puedeEditar" class="chat-formulario" @submit.prevent="enviar">
         <label for="mensaje">Mensaje del deudor</label>
         <div class="fila-envio">
           <textarea

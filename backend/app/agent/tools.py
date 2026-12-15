@@ -108,7 +108,10 @@ class Herramientas:
             raise ErrorHerramienta("El monto debe estar entre el mínimo de pago y el saldo disponible.")
         link = LinkPago(deuda_id=deuda.id, monto=monto, token=token_urlsafe(8))
         self.session.add(link)
-        return {"monto": link.monto, "url": link.url}
+        return {
+            "deuda_id": deuda.id, "acreedor": deuda.acreedor, "producto": deuda.producto,
+            "monto": link.monto, "url": link.url,
+        }
 
     def registrar_promesa(self, deuda_id: int, monto: int, fecha: str) -> dict:
         deuda = self._deuda(deuda_id)
@@ -133,7 +136,10 @@ class Herramientas:
         for promesa in vigentes:
             promesa.estado = EstadoPromesa.reemplazada
         self.session.add(Promesa(deuda_id=deuda.id, monto=monto, fecha_compromiso=fecha_compromiso))
-        return {"monto": monto, "fecha_compromiso": fecha_compromiso.isoformat()}
+        return {
+            "deuda_id": deuda.id, "acreedor": deuda.acreedor, "producto": deuda.producto,
+            "monto": monto, "fecha_compromiso": fecha_compromiso.isoformat(),
+        }
 
     def derivar_a_humano(self, motivo: str) -> dict:
         if not motivo.strip():

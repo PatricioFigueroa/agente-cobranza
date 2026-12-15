@@ -1,0 +1,49 @@
+name: Integraciones de operación
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/operacion.yml"
+      - "backend/**"
+      - "docker-compose.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  operacion:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: cobranza
+          POSTGRES_PASSWORD: cobranza
+          POSTGRES_DB: cobranza
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cobranza" --health-interval 2s --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://cobranza:cobranza@localhost:5432/cobranza
+      COBRANZA_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen --python 3.12
+      - name: Dependencias de operación
+        run: uv pip install redis==6.4.0 opentelemetry-exporter-otlp-proto-http==1.40.0
+      - name: Preparar cartera ficticia
+        run: |
+          uv run --no-sync alembic upgrade head
+          uv run --no-sync python -m app.seed
+      - name: Probar acceso, cartera, informes y trazas OTLP
+        run: uv run --no-sync pytest -q tests/test_operacion.py
