@@ -1,9 +1,14 @@
 import os
 import re
+from typing import Literal
 
 
 def anthropic_api_key() -> str:
     return os.getenv("ANTHROPIC_API_KEY", "").strip()
+
+
+def modo_llm() -> Literal["claude", "guionado"]:
+    return "claude" if anthropic_api_key() else "guionado"
 
 
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-opus-5-5")

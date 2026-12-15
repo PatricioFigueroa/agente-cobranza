@@ -72,6 +72,9 @@ def _renderizar_escritura(concepto: str, datos: dict) -> str:
 def renderizar_respuesta(texto: str, resultados: dict[str, ResultadoHerramienta], errores: set[str]) -> str:
     escrituras = {ref for ref, resultado in resultados.items() if resultado.nombre in ESCRITURAS}
     if not escrituras and (texto in MENSAJES_NEUTROS or texto in errores):
+        bloqueo = detectar_bloqueo(texto, set())
+        if bloqueo:
+            raise ErrorRespuesta(bloqueo)
         return texto
 
     try:
@@ -84,7 +87,9 @@ def renderizar_respuesta(texto: str, resultados: dict[str, ResultadoHerramienta]
     if not isinstance(hechos, list) or not hechos:
         raise ErrorRespuesta()
 
-    promesas = Counter(resultados[ref].datos["deuda_id"] for ref in escrituras if resultados[ref].nombre == "registrar_promesa")
+    promesas = Counter(
+        resultado.datos["deuda_id"] for resultado in resultados.values() if resultado.nombre == "registrar_promesa"
+    )
     if any(cantidad > 1 for cantidad in promesas.values()):
         raise ErrorRespuesta()
 

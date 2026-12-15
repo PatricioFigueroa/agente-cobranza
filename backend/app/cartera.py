@@ -25,6 +25,7 @@ def contar_cartera(session: Session) -> ConteosCartera:
             func.coalesce(func.max(case(GRAVEDAD, value=Deuda.estado)), GRAVEDAD[EstadoDeuda.pagada]).label("gravedad"),
             func.coalesce(func.sum(Deuda.saldo), 0).label("saldo"),
         )
+        .select_from(Deudor)
         .outerjoin(Deuda, Deuda.deudor_id == Deudor.id)
         .group_by(Deudor.id, Deudor.derivada)
         .subquery()

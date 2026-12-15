@@ -10,7 +10,7 @@ from .agent.loop import responder
 from .auth import Identidad, autenticar, exigir_operador
 from .cartera import contar_cartera, estado_deudor
 from .compliance import SANTIAGO, evaluar_gestion
-from .config import anthropic_api_key, redis_url
+from .config import modo_llm, redis_url
 from .db import get_session
 from .informes import ColaNoDisponible, cola_informes, consultar, encolar
 from .models import Deuda, Deudor, EstadoDeuda, Gestion, Mensaje, ahora_utc
@@ -31,7 +31,8 @@ from .schemas import (
 from .telemetria import traza
 
 
-router = APIRouter()
+# La telemetría usa la plantilla de la ruta original que FastAPI guarda en el scope.
+router = APIRouter(prefix="/api")
 Sesion = Annotated[Session, Depends(get_session)]
 LECTURA = [Depends(autenticar)]
 ESCRITURA = [Depends(exigir_operador)]
@@ -62,7 +63,7 @@ def resumir(deudor: Deudor, hoy: date, estado: EstadoDeuda) -> DeudorResumen:
 
 @router.get("/health")
 def health() -> Salud:
-    return Salud(ok=True, llm="claude" if anthropic_api_key() else "guionado")
+    return Salud(ok=True, llm=modo_llm())
 
 
 @router.get("/sesion")
@@ -195,7 +196,7 @@ def responder_conversacion(
         turno = TurnoDetalle.model_validate(resultado)
         if span is not None:
             tipos = {accion.tipo for accion in turno.acciones}
-            span.set_attribute("cobranza.llm.modo", health().llm)
+            span.set_attribute("cobranza.llm.modo", modo_llm())
             span.set_attribute("cobranza.turno.acciones", len(turno.acciones))
             span.set_attribute("cobranza.turno.derivado", turno.derivado)
             span.set_attribute("cobranza.turno.bloqueado", "bloqueo_guardrail" in tipos)

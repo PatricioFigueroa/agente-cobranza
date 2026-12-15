@@ -203,24 +203,33 @@ def test_trazas_otlp_excluyen_texto_token_e_identificadores(configurar_roles, mo
     hilo = Thread(target=receptor.serve_forever, daemon=True)
     hilo.start()
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", f"http://127.0.0.1:{receptor.server_port}/v1/traces")
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER", "always_on")
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_HEADERS", raising=False)
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", raising=False)
     monkeypatch.setattr(api, "responder", responder)
     try:
         with TestClient(app) as client:
             respuesta = client.post(
-                "/api/deudores/67559/conversacion", headers=OPERADOR,
+                "/api/deudores/67559/conversacion?busqueda=texto-privado", headers=OPERADOR,
                 json={"texto": "Un mensaje privado con RUT 12345678-5"},
             )
             assert respuesta.status_code == 200
+            assert client.get("/api/desconocido/identificador-privado").status_code == 404
     finally:
         receptor.shutdown()
         hilo.join()
         receptor.server_close()
 
+    assert solicitudes, "El receptor local no recibió trazas OTLP."
     spans = {}
     for datos in solicitudes:
         exportacion = modulo.ExportTraceServiceRequest.FromString(datos)
         contenido = str(exportacion)
-        for valor in ("67559", "7213", "12345678-5", "mensaje privado", "respuesta privada", OPERADOR["Authorization"]):
+        for valor in (
+            "67559", "7213", "12345678-5", "mensaje privado", "respuesta privada",
+            "texto-privado", "identificador-privado", OPERADOR["Authorization"],
+        ):
             assert valor not in contenido
         for recurso in exportacion.resource_spans:
             for ambito in recurso.scope_spans:
@@ -230,6 +239,12 @@ def test_trazas_otlp_excluyen_texto_token_e_identificadores(configurar_roles, mo
     assert turno.parent_span_id == padre.span_id
     assert padre.end_time_unix_nano > padre.start_time_unix_nano
     assert turno.end_time_unix_nano > turno.start_time_unix_nano
+    atributos_http = {atributo.key: atributo.value for atributo in padre.attributes}
+    assert atributos_http["http.route"].string_value == "/api/deudores/{deudor_id}/conversacion"
+    assert atributos_http["http.response.status_code"].int_value == 200
+    desconocido = {atributo.key: atributo.value for atributo in spans["HTTP"].attributes}
+    assert "http.route" not in desconocido
+    assert desconocido["http.response.status_code"].int_value == 404
     atributos = {atributo.key: atributo.value for atributo in turno.attributes}
     assert atributos["cobranza.turno.acciones"].int_value == 0
     assert not atributos["cobranza.turno.derivado"].bool_value

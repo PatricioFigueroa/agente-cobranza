@@ -2,10 +2,15 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import lru_cache
 from time import time
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from .config import redis_url
 from .schemas import InformeCartera
+
+
+if TYPE_CHECKING:
+    from redis import Redis
 
 
 FLUJO = "cobranza:informes:v1"
@@ -24,14 +29,14 @@ def _clave(informe_id: UUID) -> str:
 
 
 @lru_cache(maxsize=1)
-def _cliente(url: str):
+def _cliente(url: str) -> "Redis":
     from redis import Redis
 
     return Redis.from_url(url, decode_responses=True, socket_connect_timeout=2, socket_timeout=3)
 
 
 @contextmanager
-def cola_informes() -> Iterator:
+def cola_informes() -> Iterator["Redis"]:
     url = redis_url()
     if not url:
         raise ColaNoDisponible("Los informes en segundo plano están desactivados.")
@@ -41,7 +46,12 @@ def cola_informes() -> Iterator:
         raise ColaNoDisponible("La cola de informes no está disponible.") from None
 
     try:
-        yield _cliente(url)
+        conexion = _cliente(url)
+    except (ValueError, RedisError):
+        raise ColaNoDisponible("La cola de informes no está disponible.") from None
+
+    try:
+        yield conexion
     except RedisError:
         raise ColaNoDisponible("La cola de informes no está disponible.") from None
 

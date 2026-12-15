@@ -2,7 +2,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import timedelta
 from inspect import signature
 from typing import Protocol
 from urllib.error import HTTPError, URLError
@@ -12,7 +12,15 @@ from urllib.request import Request, urlopen
 import anthropic
 
 from .guardrails import leer_montos, normalizar
-from .prompts import MENSAJE_DERIVADO, SISTEMA
+from .prompts import (
+    MENSAJE_DERIVADO,
+    PEDIR_DEUDA,
+    PEDIR_MONTO_ENTERO,
+    PEDIR_MONTO_UNICO,
+    PEDIR_PROMESA,
+    SALUDO as MENSAJE_SALUDO,
+    SISTEMA,
+)
 from .tools import ESQUEMAS, ESTADOS_SIN_LINK, hoy_chile
 
 MODELOS_CON_FALLBACK = {
@@ -297,7 +305,6 @@ PAGO = re.compile(r"\b(?:pagar(?:lo|la)?|pago|link|enlace|abonar|abono)\b")
 PROMESA = re.compile(r"\b(?:prometo|promesa|me comprometo|pagare|el dia)\b")
 SALDO = re.compile(r"\b(?:saldo|cuanto debo|cuanto es mi deuda|cuota minima|deudas?)\b")
 SALUDO = re.compile(r"\b(?:hola|gracias|buen(?:os|as)? (?:dias|tardes|noches)|inutil|idiota|basura)\b")
-PEDIR_DEUDA = "Indique el acreedor o el producto de la deuda a la que se refiere."
 
 
 def _fecha_promesa(texto: str) -> str | None:
@@ -351,7 +358,7 @@ class LLMGuionado:
             if PROMESA.search(texto) or PAGO.search(texto) or SALDO.search(texto):
                 return _usar(mensajes, "consultar_deudas")
             if SALUDO.search(texto):
-                return _texto("Estoy disponible para ayudarle con consultas sobre su deuda o sus opciones de pago.")
+                return _texto(MENSAJE_SALUDO)
             return _usar(mensajes, "derivar_a_humano", motivo="Solicitud fuera de las herramientas disponibles")
 
         resultado = contenido[0]
@@ -390,16 +397,16 @@ class LLMGuionado:
             re.sub(r"\ben \d{1,3} dias?\b", "", texto), incluir_cifras_breves=True,
         )
         if formato_invalido:
-            return _texto("Indique el monto en pesos enteros.")
+            return _texto(PEDIR_MONTO_ENTERO)
         if len(montos) > 1:
-            return _texto("Indique un único monto para esta solicitud.")
+            return _texto(PEDIR_MONTO_UNICO)
         monto = next(iter(montos), None)
         if TOTAL.search(texto) and monto is None:
             monto = deuda["saldo"]
         if promesa:
             fecha = _fecha_promesa(texto)
             if fecha is None or monto is None:
-                return _texto("Indique el monto y la fecha del compromiso en formato año-mes-día.")
+                return _texto(PEDIR_PROMESA)
             return _usar(mensajes, "registrar_promesa", deuda_id=deuda["deuda_id"], monto=monto, fecha=fecha)
 
         if monto is None:

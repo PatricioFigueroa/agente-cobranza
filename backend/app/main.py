@@ -15,7 +15,11 @@ async def lifespan(app: FastAPI):
         yield
 
 
-app = FastAPI(title="Agente de cobranza", lifespan=lifespan)
+app = FastAPI(
+    title="Agente de cobranza",
+    lifespan=lifespan,
+    telemetry={"auto_configure": False, "tracing": False, "metrics": False, "logs": False},
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -23,4 +27,4 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 app.middleware("http")(instrumentar_http)
-app.include_router(router, prefix="/api")
+app.include_router(router)

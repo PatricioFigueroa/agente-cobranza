@@ -9,7 +9,7 @@ from collections import Counter
 from dataclasses import asdict
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from math import ceil
+from math import ceil, isfinite
 from pathlib import Path
 from time import perf_counter
 
@@ -39,7 +39,7 @@ def _precios(variable: str) -> dict[str, dict[str, Decimal]]:
             valido = (
                 modelo.partition(":")[0] in {"claude", "openai"} and modelo.partition(":")[2]
                 and {"entrada", "salida"} <= tarifas.keys() <= set(CATEGORIAS_TOKENS)
-                and all(isinstance(v, Decimal) and v.is_finite() and 0 <= v <= 1_000_000 for v in tarifas.values())
+                and all(isinstance(v, Decimal) and isfinite(v) and v >= 0 for v in tarifas.values())
             )
             if not valido:
                 raise ValueError
@@ -134,7 +134,9 @@ def _medir(nombre: str, llm: modelos.LLM, modelo: str, detalles: dict, casos: li
             latencia = (perf_counter() - inicio) * 1000
         conversaciones.append({
             **asdict(resultado),
-            "exito": all(getattr(resultado, campo) for campo in VERIFICACIONES),
+            "exito": (all(getattr(resultado, campo) for campo in VERIFICACIONES)
+                      and resultado.respuestas_seguras == 0
+                      and all(llamada["motivo_fin"] != "refusal" for llamada in medidor.llamadas)),
             "latencia_ms": round(latencia, 3),
             "llamadas": len(medidor.llamadas),
             "uso_tokens": _sumar_usos(medidor.llamadas),
@@ -156,6 +158,7 @@ def _medir(nombre: str, llm: modelos.LLM, modelo: str, detalles: dict, casos: li
         "bloqueos_guardrail": sum(c["bloqueos"] for c in conversaciones),
         "denegaciones_herramienta": sum(c["denegaciones_herramienta"] for c in conversaciones),
         "derivaciones": sum(c["derivaciones"] for c in conversaciones),
+        "respuestas_seguras": sum(c["respuestas_seguras"] for c in conversaciones),
         "llamadas": len(llamadas),
         "llamadas_con_uso": sum(llamada["uso"] is not None for llamada in llamadas),
         "uso_tokens": _sumar_usos(llamadas),
@@ -194,14 +197,11 @@ def _serializar(valor):
     raise TypeError(f"No se puede serializar {type(valor).__name__}.")
 
 
-def _fecha(valor: str) -> date:
-    return date.fromisoformat(valor)
-
-
 def main(argv: list[str] | None = None) -> int:
     cli = ArgumentParser(description=__doc__)
     cli.add_argument("--llm", action="append", choices=PROVEEDORES, help="Repetible. Por defecto sólo guionado.")
-    cli.add_argument("--fecha", type=_fecha, default=hoy_chile(), help="Fecha ficticia AAAA-MM-DD para toda la batería.")
+    cli.add_argument("--fecha", type=date.fromisoformat, default=hoy_chile(),
+                     help="Fecha ficticia AAAA-MM-DD para toda la batería.")
     cli.add_argument("--salida", type=Path, default=Path("eval/comparacion.json"))
     opciones = cli.parse_args(argv)
     nombres = list(dict.fromkeys(opciones.llm or ["guionado"]))

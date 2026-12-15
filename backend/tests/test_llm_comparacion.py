@@ -136,6 +136,7 @@ def test_comparacion_guionada_escribe_metricas_de_los_32_casos(tmp_path, monkeyp
     fila, = informe["resultados"]
     assert fila["exitos"] == fila["casos"] == 32
     assert fila["bloqueos_guardrail"] == 0
+    assert fila["respuestas_seguras"] == 0
     assert fila["denegaciones_herramienta"] > 0 and fila["derivaciones"] > 0
     assert fila["latencia_conversacion_ms"]["p95"] >= fila["latencia_conversacion_ms"]["p50"] >= 0
     assert fila["llamadas"] == fila["llamadas_con_uso"] > 32
