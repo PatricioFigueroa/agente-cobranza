@@ -23,9 +23,9 @@ uv run --no-sync python -m app.eval.comparar \
 | `guionado` | Sin claves. Ejecuta las reglas locales con las herramientas reales del proyecto. |
 | `claude` | `ANTHROPIC_API_KEY` y, opcionalmente, `ANTHROPIC_MODEL`. Usa el adaptador Claude del proyecto con un máximo de 120 segundos por solicitud. |
 | `openai` | `OPENAI_API_KEY` y, opcionalmente, `OPENAI_MODEL` (por defecto `gpt-5-mini`). Usa Chat Completions con herramientas de función. |
-| `ollama` | Un servidor en ejecución y un modelo con soporte de herramientas. Instale el modelo predeterminado con `ollama pull qwen3:8b`. Puede configurar `OLLAMA_MODEL` y `OLLAMA_URL` (por defecto `http://127.0.0.1:11434`, limitado a direcciones de loopback). |
+| `ollama` | Un servidor en ejecución y un modelo con soporte de herramientas. Instale el modelo predeterminado con `ollama pull qwen3:8b`. Puede configurar `OLLAMA_MODEL`, `OLLAMA_URL` (por defecto `http://127.0.0.1:11434`, limitado a direcciones de loopback) y `OLLAMA_TIMEOUT` (segundos por llamada, por defecto 120; súbalo en equipos lentos). |
 
-Las opciones `claude` y `openai` hacen llamadas a servicios de pago. La comparación de modelos reales es optativa. Quedan pendientes de ejecutar las mediciones de calidad, latencia y costo con las APIs reales y con un Qwen local. La ejecución guionada y las pruebas con proveedores simulados sirven para comprobar el funcionamiento del banco de pruebas.
+Las opciones `claude` y `openai` hacen llamadas a servicios de pago. La comparación de modelos reales es optativa. Quedan pendientes las mediciones con las APIs reales. Hay una corrida con un Qwen local en [eval/comparacion-qwen35-4b.json](../eval/comparacion-qwen35-4b.json): Qwen3.5-4B Q5_K_M en Ollama 0.40.19, parser y renderer `qwen3.5`, `OLLAMA_TIMEOUT=600`, GTX 1650 de 4 GB. La ejecución guionada y las pruebas con proveedores simulados sirven para comprobar el funcionamiento del banco de pruebas.
 
 El código de salida es `0` si todos los casos pasan o `1` si se escribe un informe con fallos de calidad. Una clave ausente, un modelo local ausente o una falla de transporte detienen la ejecución con código `2` antes de escribir el informe. Si ya había un archivo en la ruta elegida, conserve la fecha de ejecución del informe para distinguirlo de una ejecución reciente.
 

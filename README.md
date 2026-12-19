@@ -30,8 +30,9 @@ La política de demostración está en [compliance.py](backend/app/compliance.py
 | --- | --- |
 | Llamadas y visitas | Máximo 1 en 7 días, sumando ambos canales |
 | SMS, email y WhatsApp | Máximo 2 en 7 días y al menos 48 h entre gestiones |
-| Horario | Lunes a sábado, de 08:00 a 20:00, hora de Chile |
+| Horario | Lunes a sábado, excepto feriados nacionales, de 08:00 a 20:00, hora de Santiago |
 | Deuda en juicio o concursal | Bloqueo de la gestión saliente |
+| Titular sin deuda pendiente | Bloqueo de la gestión saliente |
 | Destinatario | Titular |
 | Registro | Canal y fecha de cada gestión aceptada |
 
@@ -92,11 +93,13 @@ La evaluación usa 32 conversaciones con una base SQLite nueva por caso. Revisa 
 
 El [informe histórico de Haiku 5.5](eval/resultados-haiku.md) corresponde a una versión anterior del protocolo. Registró 26/32 casos con las acciones esperadas y cuatro bloqueos. La [guía de comparación](docs/comparacion.md) incluye los comandos y condiciones para medir el protocolo actual con los adaptadores de Claude, OpenAI y Ollama.
 
+Con el protocolo actual y un modelo local pequeño (Qwen3.5-4B Q5_K_M en Ollama, GPU GTX 1650 de 4 GB), la comparación completó 14 de 32 casos ([informe](eval/comparacion-qwen35-4b.json)). Ninguna respuesta mostrada al titular tuvo montos inventados, lenguaje prohibido ni datos de otro titular: el servidor bloqueó 16 respuestas del modelo que no cumplían el contrato de hechos y las reemplazó por el texto de contingencia. Los fallos fueron acciones incompletas (18 casos) y una derivación omitida. Latencia por conversación: p50 47 s y p95 224 s en ese equipo.
+
 ## Límites conocidos
 
 - El modelo interpreta la solicitud y selecciona qué consultar o qué herramienta invocar. La vinculación por registro comprueba la procedencia y el significado del dato mostrado. La evaluación mide si el modelo eligió el dato y la acción que solicitó el titular.
 - Las respuestas trabajan por deuda. Un total calculado de varias deudas requiere una operación específica del servidor.
-- El turno de conversación mantiene un bloqueo sobre el titular mientras espera al proveedor. Una gestión concurrente para el mismo titular puede esperar.
+- El turno de conversación mantiene un bloqueo sobre el titular mientras espera al proveedor. Una gestión concurrente para el mismo titular puede esperar. En SQLite el bloqueo es de toda la base: cualquier escritura espera a que termine el turno.
 - El horario hábil aplicable debe verificarse antes de usar el servicio con datos reales. La política de demostración bloquea las gestiones salientes de todo el titular cuando alguna deuda está en juicio o en procedimiento concursal.
 - Las gestiones se registran como simulaciones. Este proyecto no procesa pagos ni envía mensajes a terceros.
 
