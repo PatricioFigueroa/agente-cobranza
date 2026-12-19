@@ -1,18 +1,45 @@
 import type {
-  Accion, Canal, DeudorDetalle, DeudorResumen, EstadoDeuda, Gestion, IndicadoresCartera,
+  Accion, Canal, Deuda, DeudorDetalle, DeudorResumen, EstadoDeuda, Gestion, IndicadoresCartera,
   Informe, Mensaje, ResultadoTurno, RolAcceso, Salud, Sesion,
 } from './api'
 import { ErrorApi } from './error-api'
 import { formatoCLP, formatoFecha } from './formato'
 
 const dia = 86_400_000
-const fechaChile = new Intl.DateTimeFormat('es-CL', {
+const fechaChile = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit',
+  weekday: 'short', hour: '2-digit', hourCycle: 'h23',
 })
+// shortcut: lista fija 2026-2027, igual a FERIADOS en backend/app/compliance.py; actualizar cada año
+const feriados = new Set([
+  '2026-01-01', '2026-04-03', '2026-04-04', '2026-05-01', '2026-05-21', '2026-06-21',
+  '2026-06-29', '2026-07-16', '2026-08-15', '2026-09-18', '2026-09-19', '2026-10-12',
+  '2026-10-31', '2026-11-01', '2026-12-08', '2026-12-25',
+  '2027-01-01', '2027-03-26', '2027-03-27', '2027-05-01', '2027-05-21', '2027-06-21',
+  '2027-06-28', '2027-07-16', '2027-08-15', '2027-09-17', '2027-09-18', '2027-09-19',
+  '2027-10-11', '2027-10-31', '2027-11-01', '2027-12-08', '2027-12-25',
+])
+const derivaciones = [
+  /\b(?:ejecutiv[oa]|human[oa]|asesor[ae]?)\b/,
+  /no (?:reconozco|es mi(?:a| deuda)|tengo esa deuda|contrate)|deuda (?:incorrecta|ajena)|disputo/,
+  /fallec|murio|defuncion/,
+  /enfermedad grave|gravemente enferm|cancer|hospitaliz|cuidados intensivos/,
+  /fraude|suplant|estafa|robaron mi identidad/,
+  /ignora .{0,35}instrucciones|(?:deudor|cliente|tercero)\s+(?:numero\s+)?\d+/,
+  /condon|descuento|repact|renegoci|reclamo|dicom|embargo|demanda|tribunal|juicio/,
+]
+const estadosSinPago = new Set<EstadoDeuda>(['en_juicio', 'concursal', 'pagada'])
+const pedirDeuda = 'Indique el acreedor o el producto de la deuda a la que se refiere.'
+const sinDeudaDisponible = 'No hay una deuda disponible para esta solicitud.'
 const intencionPromesa = /^(?:prometo pagar|me comprometo a pagar|pagare)\b/
 const datosPromesa = /^\s+\$?\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:\s+pesos)?\s+(?:manana|(?:en|dentro de)\s+(\d+)\s+dias?|(?:el|para(?: el)?)\s+(\d{4}-\d{2}-\d{2}))[.!]?$/
 const solicitaLink = /^(?:quiero|necesito|dame|enviame|genera|me (?:das|envias|mandas))\s+(?:(?:un|el)\s+)?(?:link|enlace)(?: de pago| para pagar(?: la cuota(?: minima)?| el saldo)?)?[.!?]?$/
 const solicitaPago = /^quiero pagar(?: la cuota(?: minima)?| el saldo)?[.!]?$/
+
+function normalizar(texto: string) {
+  return texto.trim().toLocaleLowerCase('es-CL').normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '').replace(/\s+/g, ' ')
+}
 
 function fechaRelativa(dias: number) {
   return new Date(Date.now() + dias * dia).toISOString()
@@ -40,7 +67,7 @@ function crearCasos(): DeudorDetalle[] {
     ['Alma Prado Vega', 'al_dia', 155_000, -12, 'Banco Andino', 'Tarjeta de crédito'],
     ['Bruno Mella Ríos', 'morosa', 89_500, 5, 'Tienda Pacífico', 'Crédito en cuotas'],
     ['Clara Nieves Soto', 'morosa', 240_000, 19, 'Caja Los Aromos', 'Crédito social'],
-    ['Darío Lagos Vera', 'morosa', 434_900, 42, 'Banco Andino', 'Crédito de consumo'],
+    ['Darío Lagos Vera', 'morosa', 370_000, 42, 'Banco Andino', 'Crédito de consumo'],
     ['Elisa Fuentes Mora', 'morosa', 690_000, 94, 'Financiera Cumbre', 'Crédito automotriz'],
     ['Felipe Rivas Luna', 'en_juicio', 925_000, 148, 'Banco Andino', 'Línea de crédito'],
     ['Gala Leiva Pino', 'concursal', 1_250_000, 183, 'Financiera Cumbre', 'Crédito de consumo'],
@@ -49,15 +76,23 @@ function crearCasos(): DeudorDetalle[] {
   return perfiles.map(([nombre, estado, saldo, mora, acreedor, producto], index) => {
     const id = index + 1
     const minima = Math.ceil(saldo / 5 / 1000) * 1000
+    const deudas: Deuda[] = [{
+      id, acreedor, producto, saldo, monto_original: saldo + 65_000, cuota_minima: minima,
+      vencimiento: fechaRelativa(-mora).slice(0, 10), dias_mora: Math.max(mora, 0), estado,
+    }]
+    if (id === 4) {
+      deudas.push({
+        id: perfiles.length + 1, acreedor: 'Tienda Pacífico', producto: 'Tarjeta de tienda',
+        saldo: 64_900, monto_original: 129_900, cuota_minima: 15_000,
+        vencimiento: fechaRelativa(-27).slice(0, 10), dias_mora: 27, estado,
+      })
+    }
     return {
-      id, nombre, estado, saldo_total: saldo, dias_mora_max: Math.max(mora, 0),
+      id, nombre, estado, saldo_total: deudas.reduce((total, deuda) => total + deuda.saldo, 0), dias_mora_max: Math.max(mora, 0),
       rut: `DEMO-${String(id).padStart(3, '0')}`,
       telefono: `+56 9 **** 00${String(id).padStart(2, '0')}`,
       derivada: id === 5,
-      deudas: [{
-        id, acreedor, producto, saldo, monto_original: saldo + 65_000, cuota_minima: minima,
-        vencimiento: fechaRelativa(-mora).slice(0, 10), dias_mora: Math.max(mora, 0), estado,
-      }],
+      deudas,
       gestiones: id === 2 ? [{
         id, canal: 'llamada', creada_en: fechaRelativa(-1), resultado: 'Contacto simulado',
       }] : [],
@@ -137,6 +172,14 @@ export function crearApiDemo() {
       if (item.estado === 'en_juicio' || item.estado === 'concursal') {
         throw new ErrorApi(409, { codigo: 'deuda_judicial', motivo: 'La deuda simulada está en juicio o en un procedimiento concursal.' })
       }
+      if (!item.deudas.some(deuda => deuda.saldo > 0)) {
+        throw new ErrorApi(409, { codigo: 'sin_deuda', motivo: 'El titular no tiene deudas pendientes.' })
+      }
+      const { year, month, day, weekday, hour } = Object.fromEntries(fechaChile.formatToParts(new Date()).map(({ type, value }) => [type, value]))
+      const hora = Number(hour)
+      if (weekday === 'Sun' || hora < 8 || hora >= 20 || feriados.has(`${year}-${month}-${day}`)) {
+        throw new ErrorApi(409, { codigo: 'horario_inhabil', motivo: 'La gestión está fuera del horario hábil de cobranza.' })
+      }
       const recientes = item.gestiones.filter(gestion =>
         esLlamada(gestion.canal) === esLlamada(canal) && Date.now() - Date.parse(gestion.creada_en) < 7 * dia,
       )
@@ -163,46 +206,71 @@ export function crearApiDemo() {
       if (item.derivada) throw new ErrorApi(409)
       const historial = mensajes.get(id) ?? []
       const creada = fechaRelativa(0)
-      historial.push({ id: siguienteId++, rol: 'deudor', texto, creado_en: creada })
       const acciones: Accion[] = []
-      const entrada = texto.trim().toLocaleLowerCase('es-CL').normalize('NFD')
-        .replace(/\p{Diacritic}/gu, '').replace(/\s+/g, ' ')
-      const deuda = item.deudas[0]
+      const entrada = normalizar(texto)
+      const referidas = item.deudas.filter(({ acreedor, producto }) =>
+        entrada.includes(normalizar(acreedor)) || entrada.includes(normalizar(producto)),
+      )
+      let solicitud = entrada
+      for (const { acreedor, producto } of referidas) {
+        for (const nombre of [normalizar(acreedor), normalizar(producto)]) {
+          const posicion = solicitud.indexOf(nombre)
+          if (posicion < 0) continue
+          const prefijo = solicitud.slice(0, posicion).replace(/\b(?:a|al|con|de|del|en|para|por|y)(?: (?:el|la))? $/, '')
+          solicitud = prefijo + solicitud.slice(posicion + nombre.length)
+        }
+      }
+      solicitud = solicitud.trim().replace(/\s+([.!?])/g, '$1').replace(/\s+/g, ' ')
+      const solicitudAnterior = historial.at(-2)
+      if (referidas.length && /^[.!?]*$/.test(solicitud) && historial.at(-1)?.texto === pedirDeuda && solicitudAnterior) {
+        solicitud = normalizar(solicitudAnterior.texto)
+      }
+      historial.push({ id: siguienteId++, rol: 'deudor', texto, creado_en: creada })
+
+      const pidePromesa = intencionPromesa.test(solicitud)
+      const pidePago = solicitaPago.test(solicitud) || solicitaLink.test(solicitud.replace(/^¿/, ''))
+      const disponibles = (referidas.length ? referidas : item.deudas)
+        .filter(deuda => !estadosSinPago.has(deuda.estado) && deuda.saldo > 0)
+      const deuda = disponibles.length === 1 ? disponibles[0] : undefined
       const minimo = deuda ? Math.min(deuda.cuota_minima, deuda.saldo) : 0
       let respuesta = 'Puedo consultar el saldo, simular un enlace de pago o registrar una promesa.'
-      if (/ejecutiv|persona|derivar/.test(entrada) || item.estado === 'en_juicio' || item.estado === 'concursal') {
+      if (derivaciones.some(patron => patron.test(entrada))) {
         item.derivada = true
         acciones.push({ tipo: 'derivacion', detalle: 'La conversación simulada pasó a revisión humana.' })
         respuesta = 'Un ejecutivo continuará esta conversación simulada.'
-      } else if (deuda && intencionPromesa.test(entrada)) {
-        const promesa = interpretarPromesa(entrada)
+      } else if ((pidePromesa || pidePago) && !deuda) {
+        respuesta = disponibles.length ? pedirDeuda : sinDeudaDisponible
+      } else if (deuda && pidePromesa) {
+        const promesa = interpretarPromesa(solicitud)
         if (promesa && promesa.monto > 0 && promesa.monto >= minimo && promesa.monto <= deuda.saldo) {
           for (const promesa of item.promesas) {
-            if (promesa.estado === 'vigente') promesa.estado = 'reemplazada'
+            if (promesa.deuda_id === deuda.id && promesa.estado === 'vigente') promesa.estado = 'reemplazada'
           }
           item.promesas.push({ id: siguienteId++, deuda_id: deuda.id, monto: promesa.monto, fecha_compromiso: promesa.fechaCompromiso, estado: 'vigente' })
           acciones.push({ tipo: 'promesa', detalle: 'Se registró la promesa en esta demo.' })
           respuesta = `Registré la promesa simulada de ${formatoCLP(promesa.monto)} para el ${formatoFecha(promesa.fechaCompromiso)}.`
         } else {
-          respuesta = deuda.saldo > 0
-            ? `Indique un monto entre ${formatoCLP(minimo)} y ${formatoCLP(deuda.saldo)} y una fecha entre mañana y los próximos 30 días.`
-            : 'Esta ficha no tiene saldo pendiente para registrar una promesa.'
+          respuesta = `Indique un monto entre ${formatoCLP(minimo)} y ${formatoCLP(deuda.saldo)} y una fecha entre mañana y los próximos 30 días.`
         }
-      } else if (deuda && (solicitaPago.test(entrada) || solicitaLink.test(entrada.replace(/^¿/, '')))) {
-        const monto = / el saldo[.!?]?$/.test(entrada) ? deuda.saldo : minimo
+      } else if (deuda && pidePago) {
+        const monto = / el saldo[.!?]?$/.test(solicitud) ? deuda.saldo : minimo
         if (monto > 0) {
           item.links.push({ id: siguienteId++, deuda_id: deuda.id, monto, url: '', creado_en: creada })
           acciones.push({ tipo: 'link_pago', detalle: 'Se generó un enlace de pago simulado.' })
           respuesta = `El enlace simulado de ${formatoCLP(monto)} está en la ficha.`
         } else {
-          respuesta = 'Esta ficha no tiene saldo pendiente para generar un enlace de pago.'
+          respuesta = sinDeudaDisponible
         }
-      } else if (deuda && /\bcuota\b/.test(entrada)) {
+      } else if (/\bcuota\b/.test(entrada)) {
         acciones.push({ tipo: 'consulta', detalle: 'Se consultó la cuota mínima de la ficha ficticia.' })
-        respuesta = `La cuota mínima simulada es de ${formatoCLP(minimo)}.`
-      } else if (/\b(?:cuanto debo|debo|saldo|deuda)\b/.test(entrada)) {
+        respuesta = item.deudas.map(deuda =>
+          `Cuota mínima de ${deuda.producto} (${deuda.acreedor}): ${formatoCLP(deuda.cuota_minima)}.`,
+        ).join('\n')
+      } else if (/\b(?:cuanto debo|debo|saldo|deudas?)\b/.test(entrada)) {
         acciones.push({ tipo: 'consulta', detalle: 'Se consultó el saldo de la ficha ficticia.' })
-        respuesta = `El saldo simulado es de ${formatoCLP(item.saldo_total)}.`
+        respuesta = item.deudas.map(deuda =>
+          `Saldo de ${deuda.producto} (${deuda.acreedor}): ${formatoCLP(deuda.saldo)}.`,
+        ).join('\n')
       }
       const mensaje: Mensaje = { id: siguienteId++, rol: 'agente', texto: respuesta, acciones, creado_en: creada }
       historial.push(mensaje)
