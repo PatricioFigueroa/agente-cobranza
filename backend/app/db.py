@@ -13,7 +13,8 @@ class Base(DeclarativeBase):
 
 def make_engine(url: str = DATABASE_URL):
     if url.startswith("sqlite"):
-        return create_engine(url, connect_args={"check_same_thread": False})
+        # El turno retiene el lock de escritura de SQLite mientras espera al modelo; 120 s = proxy_read_timeout de nginx.
+        return create_engine(url, connect_args={"check_same_thread": False, "timeout": 120})
     return create_engine(url, pool_pre_ping=True)
 
 

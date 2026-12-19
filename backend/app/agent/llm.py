@@ -110,11 +110,13 @@ class ClaudeLLM:
             elif bloque.type == "text":
                 bloques.append({"type": "text", "text": bloque.text})
             elif hasattr(bloque, "model_dump"):
-                bloques.append(bloque.model_dump(exclude_none=True))
+                # by_alias: el bloque fallback debe volver con la clave "from", no "from_".
+                bloques.append(bloque.model_dump(exclude_none=True, by_alias=True))
         return TurnoLLM(motivo, bloques, modelo, uso)
 
 
-def _leer_json(proveedor: str, url: str, datos: dict | None = None, clave: str | None = None) -> dict:
+def _leer_json(proveedor: str, url: str, datos: dict | None = None, clave: str | None = None,
+               timeout: float = 120) -> dict:
     encabezados = {"Accept": "application/json"}
     if datos is not None:
         encabezados["Content-Type"] = "application/json"
@@ -122,7 +124,7 @@ def _leer_json(proveedor: str, url: str, datos: dict | None = None, clave: str |
         encabezados["Authorization"] = f"Bearer {clave}"
     solicitud = Request(url, data=json.dumps(datos).encode() if datos is not None else None, headers=encabezados)
     try:
-        with urlopen(solicitud, timeout=120) as respuesta:
+        with urlopen(solicitud, timeout=timeout) as respuesta:
             resultado = json.load(respuesta)
     except HTTPError as error:
         raise ErrorProveedorLLM(f"{proveedor} devolvió HTTP {error.code}.") from None
@@ -260,7 +262,7 @@ class OllamaLLM:
             "tools": _herramientas_chat(strict=False),
             "stream": False,
             "options": {"num_predict": MAX_TOKENS_SALIDA, "num_ctx": 32768},
-        })
+        }, timeout=float(os.getenv("OLLAMA_TIMEOUT", "").strip() or 120))
         try:
             if respuesta.get("done") is not True:
                 raise ErrorProveedorLLM("Ollama devolvió una respuesta incompleta.")
@@ -304,9 +306,8 @@ TOTAL = re.compile(r"\b(?:todo|toda|total|saldo completo|saldo entero|totalidad)
 PAGO = re.compile(r"\b(?:pagar(?:lo|la)?|pago|link|enlace|abonar|abono)\b")
 PAGO_SALDO = re.compile(r"\bpagar el saldo\b(?! minimo\b)")
 PROMESA = re.compile(r"\b(?:prometo|promesa|me comprometo|pagare|el dia)\b")
-SALDO = re.compile(r"\b(?:saldo|cuanto debo|cuanto es mi deuda|cuota minima|deudas?)\b")
+SALDO = re.compile(r"\b(?:saldo|cuanto debo|cuanto es mi deuda|cuota(?: minima)?|deudas?)\b")
 SALDO_EXPLICITO = re.compile(r"\b(?:saldo|cuanto debo|cuanto es mi deuda)\b")
-SALUDO = re.compile(r"\b(?:hola|gracias|buen(?:os|as)? (?:dias|tardes|noches)|inutil|idiota|basura)\b")
 
 
 def _fecha_promesa(texto: str) -> str | None:
@@ -359,9 +360,8 @@ class LLMGuionado:
                     return _usar(mensajes, "derivar_a_humano", motivo=motivo)
             if PROMESA.search(texto) or PAGO.search(texto) or SALDO.search(texto):
                 return _usar(mensajes, "consultar_deudas")
-            if SALUDO.search(texto):
-                return _texto(MENSAJE_SALUDO)
-            return _usar(mensajes, "derivar_a_humano", motivo="Solicitud fuera de las herramientas disponibles")
+            # Derivar cierra la conversación: solo las intenciones de DERIVACIONES lo hacen.
+            return _texto(MENSAJE_SALUDO)
 
         resultado = contenido[0]
         if resultado["is_error"]:
@@ -377,11 +377,11 @@ class LLMGuionado:
 
         deudas = datos["deudas"]
         promesa = bool(PROMESA.search(texto))
-        pago = bool(PAGO.search(texto)) and "cuanto debo" not in texto
+        pago = bool(PAGO.search(texto)) and "cuanto" not in texto
         if not promesa and not pago:
             if not deudas:
                 return _hechos(referencia, "sin_deudas")
-            if "cuota minima" not in texto:
+            if "cuota" not in texto:
                 return _hechos(referencia, "saldo", deudas=deudas)
             conceptos = ("saldo", "cuota_minima") if SALDO_EXPLICITO.search(texto) else ("cuota_minima",)
             return _hechos(referencia, *conceptos, deudas=deudas)

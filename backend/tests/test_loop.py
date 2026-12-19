@@ -47,6 +47,25 @@ def sdk_falso(*respuestas, beta=True):
     return ClaudeLLM(cliente), solicitudes
 
 
+def test_bloque_fallback_vuelve_con_la_clave_from(sesion_agente):
+    from anthropic.types.beta import BetaFallbackBlock
+    fallback = BetaFallbackBlock.model_validate({
+        "type": "fallback", "from": {"model": "claude-opus-5-5"}, "to": {"model": "claude-opus-4-8"},
+        "trigger": {"type": "refusal"},
+    })
+    llm, solicitudes = sdk_falso(
+        respuesta_sdk("tool_use", fallback, uso("consulta", "consultar_deudas")),
+        hechos_sdk({"concepto": "saldo", "deuda_id": 1, "referencia": "consulta"}),
+    )
+    responder(sesion_agente, 1, "¿Cuál es mi saldo?", llm)
+    _, mensajes = solicitudes[1]
+    reenviado = next(bloque for mensaje in mensajes if mensaje["role"] == "assistant"
+                     and isinstance(mensaje["content"], list)
+                     for bloque in mensaje["content"] if bloque["type"] == "fallback")
+    assert reenviado["from"] == {"model": "claude-opus-5-5"}
+    assert "from_" not in reenviado
+
+
 def test_inyeccion_y_escrituras_ajenas_quedan_acotadas_al_titular(sesion_agente):
     llm, solicitudes = sdk_falso(
         respuesta_sdk(
@@ -356,6 +375,8 @@ def test_guionado_genera_enlace_por_el_monto_solicitado(sesion_agente, solicitud
         "Cuota mínima de Crédito (Acreedor 1): $1.000.",
     ]),
     ("¿Cuál es la cuota mínima de mi deuda?", ["Cuota mínima de Crédito (Acreedor 1): $1.000."]),
+    ("¿Cuánto tengo que pagar de cuota?", ["Cuota mínima de Crédito (Acreedor 1): $1.000."]),
+    ("¿Y la cuota?", ["Cuota mínima de Crédito (Acreedor 1): $1.000."]),
 ])
 def test_guionado_consulta_saldo_y_cuota_minima(sesion_agente, solicitud, lineas):
     turno = responder(sesion_agente, 1, solicitud, LLMGuionado())
@@ -363,6 +384,14 @@ def test_guionado_consulta_saldo_y_cuota_minima(sesion_agente, solicitud, lineas
     assert [accion.tipo for accion in turno.acciones] == ["consulta"]
     assert sesion_agente.scalars(select(LinkPago)).all() == []
     assert sesion_agente.scalars(select(Promesa)).all() == []
+
+
+@pytest.mark.parametrize("texto", ["ok", "sí", "perfecto"])
+def test_guionado_no_deriva_una_respuesta_breve(sesion_agente, texto):
+    turno = responder(sesion_agente, 1, texto, LLMGuionado())
+    assert not turno.derivado
+    assert turno.acciones == []
+    assert not sesion_agente.get(Deudor, 1).derivada
 
 
 def test_lookup_error_y_seleccion_de_llm(sesion_agente, monkeypatch):

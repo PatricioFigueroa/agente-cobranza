@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     archivo = opciones.carpeta / f"caso-{opciones.caso:02d}.json"
     grabacion = _leer(archivo)
     if opciones.responder:
-        texto = sys.stdin.read() if opciones.responder == "-" else Path(opciones.responder).read_text(encoding="utf-8")
+        texto = sys.stdin.buffer.read().decode("utf-8") if opciones.responder == "-" else Path(opciones.responder).read_text(encoding="utf-8")
         try:
             grabacion["respuestas"].append(validar(json.loads(texto)))
         except ValueError as error:

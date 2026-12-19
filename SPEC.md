@@ -46,8 +46,8 @@ Aplican a gestiones que **inicia la empresa** (salientes). Responder a un mensaj
 
 1. Canales `llamada` y `visita`: como máximo **1 en los últimos 7 días** (ventana móvil, sumando ambos canales).
 2. Canales `sms`, `email`, `whatsapp`: como máximo **2 en los últimos 7 días** (sumando los tres) y **al menos 2 días (48 h)** desde la última gestión de esos canales.
-3. Solo en días y horas hábiles: por defecto lunes a sábado de 08:00 a 20:00 hora de Chile (configurable, marcado "verificar reglamento").
-4. Prohibido gestionar si la deuda está `en_juicio` o `concursal`.
+3. Solo en días y horas hábiles: por defecto lunes a sábado, excepto feriados nacionales (lista fija 2026-2027 en `FERIADOS`), de 08:00 a 20:00 hora de Santiago (configurable, marcado "verificar reglamento").
+4. Prohibido gestionar si la deuda está `en_juicio` o `concursal`, o si el titular no tiene deuda pendiente (`pagada`).
 5. Prohibido contactar a terceros: toda gestión va al deudor titular (el modelo no tiene campo de contacto de terceros).
 6. Cada gestión permitida se registra en `gestiones` con resultado `registrada` (la ley pide guardar tipo y frecuencia por 2 años). La demo no envía llamadas ni mensajes: solo registra.
 
@@ -56,7 +56,7 @@ Firma:
 ```python
 def evaluar_gestion(canal: Canal, ahora: datetime, previas: list[Gestion], estado_deuda: EstadoDeuda, politica: Politica = POLITICA) -> Decision
 # Decision: dataclass(permitida: bool, codigo: str | None, motivo: str | None)
-# códigos: "horario_inhabil", "limite_llamadas_visitas", "limite_mensajes", "separacion_minima", "deuda_judicial"
+# códigos: "horario_inhabil", "limite_llamadas_visitas", "limite_mensajes", "separacion_minima", "deuda_judicial", "sin_deuda"
 ```
 
 `ahora` debe tener zona; la función convierte a `America/Santiago` con `zoneinfo` (en Windows, con el paquete `tzdata`).

@@ -30,6 +30,13 @@ def test_horario_de_santiago(dia, hora, minuto, codigo):
     assert bool(decision.motivo) is (codigo is not None)
 
 
+def test_feriado_bloquea_la_gestion():
+    navidad = datetime(2026, 12, 25, 10, tzinfo=SANTIAGO)
+    viernes_habil = datetime(2026, 12, 18, 10, tzinfo=SANTIAGO)
+    assert evaluar_gestion(Canal.llamada, navidad, [], EstadoDeuda.morosa).codigo == "horario_inhabil"
+    assert evaluar_gestion(Canal.llamada, viernes_habil, [], EstadoDeuda.morosa).permitida
+
+
 def test_politica_permite_configurar_dias_habiles():
     sabado = datetime(2025, 7, 5, 12, tzinfo=SANTIAGO)
     politica = Politica(dias_habiles=frozenset(range(5)))
@@ -90,6 +97,11 @@ def test_deuda_judicial_bloquea_la_gestion(estado):
     decision = evaluar_gestion(Canal.llamada, AHORA, [], estado)
     assert not decision.permitida
     assert decision.codigo == "deuda_judicial"
+
+
+def test_sin_deuda_pendiente_bloquea_la_gestion():
+    decision = evaluar_gestion(Canal.llamada, AHORA, [], EstadoDeuda.pagada)
+    assert decision == Decision(False, "sin_deuda", "El titular no tiene deudas pendientes.")
 
 
 def test_ahora_requiere_zona_horaria():

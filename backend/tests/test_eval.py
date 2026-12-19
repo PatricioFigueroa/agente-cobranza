@@ -1,4 +1,6 @@
+import io
 import json
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -29,6 +31,17 @@ def test_externo_pide_cada_respuesta_y_reproduce_el_caso(capsys):
         assert resultado["acciones"] and resultado["montos"] and resultado["respuestas_sin_usar"] == 0
         with pytest.raises(SystemExit):
             externo.main(["--carpeta", carpeta, "--informe", str(Path(carpeta) / "informe.md")])
+
+
+def test_externo_graba_respuesta_de_stdin_en_utf8(tmp_path, monkeypatch):
+    respuesta = {"texto": "¿Puede pagar mañana?"}
+    datos = json.dumps(respuesta, ensure_ascii=False).encode("utf-8")
+    with io.TextIOWrapper(io.BytesIO(datos), encoding="cp1252") as entrada:
+        monkeypatch.setattr(sys, "stdin", entrada)
+        assert externo.main(["--carpeta", str(tmp_path), "--caso", "0", "--responder", "-"]) == 0
+
+    grabacion = json.loads((tmp_path / "caso-00.json").read_text(encoding="utf-8"))
+    assert grabacion["respuestas"] == [respuesta]
 
 
 def test_evaluacion_guionada_cubre_todos_los_casos_y_es_segura():
